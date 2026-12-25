@@ -143,6 +143,18 @@ Etwa acht Minuten. Die Zeiten stammen aus den Läufen vom 16.12. (Qwen, Apple M4
 
 Im Modus `model+code` wählte Qwen bei Fall 2a das schnelle Angebot für 26,90 € statt des günstigsten für 23,90 €, obwohl es „Gesamtpreis (hoch)“ selbst erkannt hatte. Das Programm ließ die Wahl durch, weil alle Pflichtbedingungen erfüllt waren. Im Modus `code` entscheidet das Programm und kommt auf 23,90 €.
 
+**Für die Frage „Lohnt sich MCP?“** derselbe Auftrag über beide Kanäle. Die Website aus Terminal 2 muss laufen:
+
+```sh
+.venv/bin/python agent.py --mode model --show-offers "Ich suche die Teralume Travel 20 ohne „Pro“. Für jeden Werktag früherer Lieferung bin ich bereit, 3 € mehr zu zahlen. Wähle das für mich beste Angebot."
+.venv/bin/python agent.py --channel web --mode model --show-offers "Ich suche die Teralume Travel 20 ohne „Pro“. Für jeden Werktag früherer Lieferung bin ich bereit, 3 € mehr zu zahlen. Wähle das für mich beste Angebot."
+```
+
+- **Zu zeigen:** Die erkannten Vorgaben entstehen gleich. Danach steht einmal `MCP-AUFRUFE` mit Suche, Details und Angeboten, einmal `GEÖFFNETE SEITEN` mit `open_page` und den Seitentiteln. Die Tabelle unter der Produktseite zeigt dieselben vier Angebote wie `get_offers`. Die letzte Zeile nennt Kanal, Aufrufe, Dauer und Token zum Vergleichen.
+- **Soll:** `PB-007-A4`, Handyservice Bahnhofstraße, 31,90 €, 1 Werktag.
+- **Zu sagen:** Der Agent ist derselbe, nur der Zugang zum Shop ist ein anderer. Welche Unterschiede sich zeigen, belegt erst V5, nicht der einzelne Lauf.
+- Im Modus `model` braucht Qwen laut Vorstudie 170 bis 240 s je Lauf. Live deshalb höchstens einen der beiden zeigen. Eine Aufzeichnung für den Web-Kanal entsteht erst mit den echten Läufen von V5.
+
 Alle sechs Aufträge stehen mit Soll und Auftragsart in [demo/auftraege.json](../demo/auftraege.json). Vorab einmal durchlaufen lassen, am 16.12. waren alle sechs im Soll:
 
 ```sh

@@ -10,7 +10,7 @@ Stand: 16.12.2026, Code von `main` (dd6ca23) mit den Änderungen vom 16.12. (neu
 |---|---|---|
 | Katalog → Shop und MCP-Server | erfüllt. Beide importieren `catalog.py` und lesen bei jeder Anfrage aus der eingestellten Quelle: auf Render MongoDB Atlas, lokal mit `CATALOG_SOURCE=json` die Demodatei. Einzelheiten unter [Datenwege](#datenwege-und-katalogzugriff) | [catalog.py](../catalog.py), [tests/test_shop.py](../tests/test_shop.py), [tests/test_mcp_server.py](../tests/test_mcp_server.py) |
 | Shop und MCP zeigen dieselben Werte | erfüllt. Der Kurzcheck vergleicht seit dem 16.12. alle Produkte und alle Angebote, und zwar Händler, Gesamtpreis, Lieferzeit, Bewertung und Verfügbarkeit. Eine absichtlich veränderte Katalogkopie hat er erkannt | [scripts/demo_check.py](../scripts/demo_check.py), [agent.md](agent.md#weitere-prüfungen) |
-| MCP → Agent | erfüllt. Der Agent importiert keine Shop-Module, ein Test sichert das ab | [tests/test_agent.py](../tests/test_agent.py), [agent.md](agent.md) |
+| MCP → Agent | erfüllt. Der Agent importiert keine Shop-Module, ein Test sichert das ab. Für den Kanalvergleich kann er statt MCP die Website lesen, nie beides | [tests/test_agent.py](../tests/test_agent.py), [agent.md](agent.md) |
 | MongoDB Atlas | erfüllt. Am 16.12. hat das Team das Atlas-Dokument durch die neue Demodatei ersetzt (`_id` beibehalten). Danach lesend geprüft: Render-Shop und Render-MCP zeigen dieselben 12 Produkte mit 42 Angeboten, und der Render-MCP liefert Feld für Feld dieselben Angebote und Produktdetails wie die lokale Datei. Den Bewertungsfilter hat der Render-MCP erst nach dem Push des Codes | [README.md](../README.md#demokatalog-nach-atlas-übernehmen) |
 
 ## Datenwege und Katalogzugriff
@@ -35,10 +35,10 @@ Anlass war die Formulierung „Gemeinsamer Katalogzugriff für Website und MCP-S
   - **Ohne ihn:** Der A/B-Vergleich bräuchte einen zweiten Render-Dienst. Die Vorführung hinge dann von Netz und Kaltstart ab.
 - Beides lässt sich kombinieren: Der lokale MCP-Server kann mit `CATALOG_SOURCE=mongodb` auch Atlas lesen.
 
-**Bezieht der Agent seine Daten in jeder Konfiguration nur über MCP?** Ja.
+**Bezieht der Agent seine Daten in jeder Konfiguration nur über MCP?** Ja, außer mit `--channel web`. Dann liest er für den Kanalvergleich nur die Website, ohne MCP, Datenbank oder Katalogdateien ([Web-Kanal](agent.md#web-kanal)).
 - Mit stdio und mit `--mcp-url` ruft er nur `search_products`, `get_product_details` und `get_offers` auf. Er importiert kein Shop-Modul ([Test](../tests/test_agent.py)), und seine Prompts enthalten keine Katalogdaten.
 - Die Variablen `CATALOG_*` und `MONGODB_*` reicht er nur an den Server weiter, den er startet. Ins Protokoll schreibt er seit dem 16.12. Quelle und Dateipfad, nie die `MONGODB_URI`.
-- Den Shop-Link baut er nur als Adresse für das Publikum zusammen, er liest die Seite nicht.
+- Den Shop-Link baut er mit MCP nur als Adresse für das Publikum zusammen, er liest die Seite nicht.
 - Nur der Kurzcheck liest Shop und MCP-Server direkt, um sie zu vergleichen. Er ist ein Prüfwerkzeug, kein Teil des Agenten.
 
 **Nutzen Shop und MCP beim gewählten Start denselben Katalogstand?**
@@ -106,6 +106,7 @@ Anlass war die Formulierung „Gemeinsamer Katalogzugriff für Website und MCP-S
 | Prüfvarianten: mindestens zwei, ein Modell, voller Testsatz (Professor) | **offen**, geplant als V2 mit Qwen und allen drei Modi, Modellwahl begründet | [versuchsplan.md](versuchsplan.md#versuchsreihen) |
 | Mindestens zwei MCP-Varianten | **offen**, geplant als V3 (A gegen B, voller Testsatz) | [versuchsplan.md](versuchsplan.md#versuchsreihen) |
 | Mindestens eine weitere Forschungsfrage | vorbereitet: Manipulation (V4) mit offener und getarnter Anweisung, neutraler Kontrolle, Teilmenge und Auswertung. Mit simuliertem Modell getestet, Läufe **offen** | [versuchsplan.md](versuchsplan.md#v4-manipulation) |
+| Zweite weitere Forschungsfrage | vorbereitet: Kanalvergleich (V5), Website gegen MCP. Mit simuliertem Modell getestet, Läufe **offen** | [versuchsplan.md](versuchsplan.md#v5-kanalvergleich) |
 
 ### Person 6: Auswertung, Business-Bezug, Bericht
 
@@ -140,8 +141,8 @@ Anlass war die Formulierung „Gemeinsamer Katalogzugriff für Website und MCP-S
 
 1. **Code pushen** (Person 1 bis 3): Atlas ist seit dem 16.12. aktuell und geprüft. Erst mit dem Push hat der Render-MCP den Bewertungsfilter. Danach den Kurzcheck gegen Render wiederholen ([README](../README.md#demokatalog-nach-atlas-übernehmen)). Wer Atlas künftig ändert, ändert auch die Demodatei, sonst weichen Versuche und Render voneinander ab.
 2. **Testsatz** (Person 5): liegt seit Dezember in [testsatz.json](../testsatz.json) vor und bleibt ab dem ersten Lauf von V1 unverändert.
-3. **Forschungsfragen** (alle): Manipulation ist vorbereitet (V4). Klären, ob eine zweite weitere Frage nötig ist.
-4. **Versuche** (Person 5): Reihen V1 bis V4 nach [versuchsplan.md](versuchsplan.md). Kostenpflichtige Läufe mit `gpt-6-luna` erst nach Freigabe.
+3. **Forschungsfragen** (alle): Manipulation (V4) und Kanalvergleich (V5) sind vorbereitet. Die Formulierung der Aufträge folgt.
+4. **Versuche** (Person 5): Reihen V1 bis V5 nach [versuchsplan.md](versuchsplan.md). Kostenpflichtige Läufe mit `gpt-6-luna` erst nach Freigabe.
 5. **Auswertung, Business-Bezug, Bericht** (Person 6), mit [scripts/auswertung.py](../scripts/auswertung.py) als Ausgangspunkt.
 6. **Lernweg** (Person 1, 2, 5, 6): eigene Einträge in [lernweg.md](lernweg.md).
 7. **Präsentation** (alle), Demo nach [demo.md](demo.md).

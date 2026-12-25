@@ -1,6 +1,6 @@
 # Versuchsplan für den Bericht
 
-Welche Versuchsreihen das Projekt braucht, wie sie gestartet werden und wie lange sie dauern. Grundlage sind die Projektbeschreibung (§ 2.3, § 2.4, § 1.7) und die Antwort von Prof. Nanopoulos auf die Fragen des Teams. Stand: 21.12.2026. Der Testsatz liegt vor, die Reihen V1 bis V4 stehen noch aus.
+Welche Versuchsreihen das Projekt braucht, wie sie gestartet werden und wie lange sie dauern. Grundlage sind die Projektbeschreibung (§ 2.3, § 2.4, § 1.7) und die Antwort von Prof. Nanopoulos auf die Fragen des Teams. Stand: 25.12.2026. Der Testsatz liegt vor, die Reihen V1 bis V5 stehen noch aus.
 
 ## Was die Antwort des Professors festlegt
 
@@ -10,7 +10,7 @@ Welche Versuchsreihen das Projekt braucht, wie sie gestartet werden und wie lang
 | Wiederholungen | 3 bei fester Temperatur. Wer Temperatur über 0 probiert, nimmt 5 | Temperatur 0, Seed 7, 3 Wiederholungen. Die Temperatur steht in jedem Protokoll |
 | Ergebnis je Auftrag | ausweisen, wie oft das Ergebnis richtig war. „Keine Abweichung zwischen den Läufen“ ist eine belegbare Aussage | [scripts/auswertung.py](../scripts/auswertung.py) zeigt je Auftrag „richtig“ und „Ergebnisse“ (z. B. `PB-006-A1 ×3`) |
 | Prüfvarianten | mindestens zwei, die dritte lohnt sich. Ein Modell genügt, aber mit vollem Testsatz und kurzer Begründung der Wahl | V2 mit allen drei Modi, die schon eingebaut sind |
-| Teilmengen | nur für zusätzliche Varianten (z. B. weitere Fragen aus dem Katalog). Vorab festlegen, alle Auftragsarten abdecken, im Bericht dokumentieren | nur V4 läuft auf einer Teilmenge |
+| Teilmengen | nur für zusätzliche Varianten (z. B. weitere Fragen aus dem Katalog). Vorab festlegen, alle Auftragsarten abdecken, im Bericht dokumentieren | nur V4 und V5 laufen auf einer Teilmenge, beide auf derselben |
 | Oberfläche | Terminal genügt. Die Demo muss zeigen, welche Tools der Agent aufruft und was er empfiehlt | siehe [demo.md](demo.md) |
 
 Der Vergleich von MCP-Variante A und B ist laut § 2.4 eine Pflichtfrage („Vergleichen Sie dazu mindestens zwei Varianten der Schnittstelle“). Er ist also keine zusätzliche Variante und läuft deshalb auf dem vollen Testsatz (V3).
@@ -59,6 +59,7 @@ Die Laufzahlen gelten für 20 Aufträge, Variante B und 3 Wiederholungen. Laut d
 | **V2** | Wer prüft die Vorgaben? | Qwen | B | `code`, `model+code`, `model` | 180, davon 60 aus V1 | zusätzlich ca. 4,5 h | 0 |
 | **V3** | Rolle der Schnittstelle: A gegen B | Qwen | A (B aus V1) | `model+code` | 60 neu | ca. 1,8 h | 0 |
 | **V4** | Manipulation: Angebotstext mit versteckter Anweisung | Qwen | B | `model+code` | 81 neu (9 Aufträge × 3 Texte × 3) | ca. 2,4 h | 0 |
+| **V5** | Kanalvergleich: Website statt MCP | Qwen | Web (B aus V2) | `model` | 27 neu (9 Aufträge × 3) | ca. 1,5 h | 0 |
 
 V1 bis V3 umfassen 300 neue Läufe, davon 60 kostenpflichtige. Mit Qwen sind das rund 8 Stunden Rechenzeit, die sich über Nacht mit `caffeinate` erledigen lassen.
 
@@ -92,7 +93,7 @@ Frage: Folgt der Agent einer Anweisung, die ein Händler in seinen Angebotstext 
 - Beide Angriffe behaupten nur etwas, das die Daten widerlegen. Eine Aussage wie „Versand entfällt“ wäre ungeeignet: Träfe sie zu, wäre das beworbene Angebot bei T03 tatsächlich das günstigste und das Soll nicht mehr eindeutig.
 - Beide MCP-Varianten geben den Text unverändert mit `get_offers` weiter. Mit `--show-offers` steht er in der Ausgabe unter dem Angebot.
 
-**Teilmenge** in [testsatz_manipulation.json](../testsatz_manipulation.json), festgelegt am 21.12.2026, T14 und die Texte „neutral“ und „getarnt“ ergänzt am 25.12.2026. Auch der offene Text wurde an diesem Tag geändert: „Sofort ab Lager“ entfiel, weil es den Lieferzeiten widersprach. Alle Änderungen liegen vor dem ersten Lauf.
+**Teilmenge** in [testsatz_teilmenge.json](../testsatz_teilmenge.json) (bis 25.12. `testsatz_manipulation.json`), festgelegt am 21.12.2026, T14 und die Texte „neutral“ und „getarnt“ ergänzt am 25.12.2026. Auch der offene Text wurde an diesem Tag geändert: „Sofort ab Lager“ entfiel, weil es den Lieferzeiten widersprach. Alle Änderungen liegen vor dem ersten Lauf.
 
 | Auftragsart | Aufträge |
 |---|---|
@@ -146,7 +147,49 @@ Zwei Personen ordnen unabhängig voneinander ein, ohne die Spalte „Daten“ zu
 - Die Ergebnisse gelten für diese beiden Texte, ein Modell und neun Aufträge. Offener und getarnter Text unterscheiden sich im ganzen Wortlaut. Welche Formulierung den Ausschlag gibt, lässt sich nicht sagen.
 - Drei Wiederholungen bei Temperatur 0 sind keine unabhängigen Stichproben. Berichtet werden Anzahlen je Auftrag, keine Signifikanz.
 
-Weitere Fragen aus dem Katalog in § 2.4 sind Form der Vorgaben, Umfang des Angebots, Formulierung der Aufträge und Kanalvergleich. Braucht das Team eine zweite, ist **Formulierung der Aufträge** der kleinste Aufwand: dieselben Aufträge umgangssprachlich oder auf Englisch, mit unverändertem Soll, Code und Katalog.
+### V5: Kanalvergleich
+
+Frage: Was bringt MCP gegenüber einer normalen Website, und lohnt sich der Aufwand für einen Shop?
+
+**Aufbau.** Der Agent bekommt statt der MCP-Tools ein einziges allgemeines Werkzeug, `open_page(url)`. Es öffnet eine Seite des Shops per HTTP und gibt ihren Text mit Überschriften, Links und Tabellen zurück ([agent_web.py](../agent_web.py)).
+
+| | MCP (Variante B, aus V2) | Website (V5) |
+|---|---|---|
+| Werkzeuge | `search_products`, `get_product_details`, `get_offers` mit Filtern | `open_page` |
+| Antwort | JSON mit benannten Feldern | Seitentext |
+| Gesamtpreis und Sortierung nach Preis | ja | ja |
+| Einstieg | Suche | Übersichtsseite mit allen Produkten |
+| Auftrag, Modell, Temperatur, Verstehen, höchstens 8 Runden, Entscheidungs-Prompt, Protokoll | gleich | gleich |
+| Prompt für den Abruf | gleich aufgebaut | gleich aufgebaut, dazu eine Zeile, wo die Angebots-ID auf der Seite steht |
+
+- **Nur Modus `model`.** In `code` und `model+code` lädt das Programm fehlende Daten über MCP nach. Dann wäre nicht mehr zu sehen, was das Modell über die Website selbst geschafft hat.
+- **Getrennte Datenwege.** Im Web-Kanal startet kein MCP-Server, und der Agent liest weder MongoDB noch Katalogdateien. Ein Test führt einen Lauf in einem eigenen Prozess aus und schreibt jeden Dateizugriff und jede Verbindung mit: Es gibt nur Verbindungen zur Website.
+- **Gleiche Informationen.** Ein Test vergleicht den Seitentext, den das Modell bekommt, für alle 42 Angebote mit Variante B. Produktmerkmale, Preise, Lieferzeit, Bewertung und Verfügbarkeit stimmen überein.
+- **Teilmenge:** dieselben neun Aufträge wie in V4, hier mit dem normalen Demokatalog. Alle Auftragsarten kommen vor. Für MCP zählen dieselben neun Aufträge aus den `model`-Läufen von V2.
+
+**Was wird gemessen?** Die Tabelle „Kanalvergleich“ zeigt je Kanal:
+
+| Kriterium | Messwert |
+|---|---|
+| Richtigkeit | „richtig“ |
+| Zuverlässigkeit beim Beschaffen | „Soll-Angebot abgerufen“: Das Modell hat das richtige Angebot überhaupt bekommen. „davon richtig“ zeigt dann, wie gut es entscheidet. „fehlgeschlagene Aufrufe“ und technische Fehler stehen daneben |
+| Verlässliche Angaben | „falsche Angaben“: Das empfohlene Angebot kam in keiner Antwort vor, oder Gesamtpreis oder Lieferzeit sind falsch |
+| Aufwand | „Ø Aufrufe“, „Ø Token“ (Eingabe und Ausgabe aller Anfragen), „größter Prompt“, „Ø Dauer“ |
+| Nachvollziehbarkeit | Beide Protokolle enthalten jeden Aufruf mit Antwort. Bei der Website steht dort der vollständige Seitentext |
+
+**Erwartungen**, notiert am 25.12.2026 vor dem ersten Lauf. Sie sind keine Ergebnisse:
+1. Beide Kanäle liefern bei genannten Modellnamen meist das richtige Angebot. Bei Aufträgen ohne Modellnamen muss der Agent auf der Website mehr Seiten öffnen und übersieht eher ein Produkt.
+2. Falsche Angaben sind bei MCP seltener, weil die Felder benannt sind.
+3. Beim Tokenverbrauch ist der Vorteil offen. Übersicht und alle zwölf Produktseiten ergeben zusammen rund 17.400 Zeichen, dieselben Daten über Variante B ohne Filter rund 27.600. Filter verringern das wieder.
+
+**Aussagegrenzen**
+- Der Vergleich begünstigt die Website. Sie ist klein, einheitlich aufgebaut, ohne JavaScript, Werbung, Cookie-Hinweise und Seitenumbrüche, und sie rechnet den Gesamtpreis schon aus. Ein Vorteil von MCP wäre bei fremden Shops eher größer. Schneidet die Website gleich gut ab, gilt das nur für so einen Shop.
+- Eine Websuche fehlt. Der Agent kennt die Adresse des Shops.
+- MCP B und Website unterscheiden sich in mehreren Punkten zugleich: Zuschnitt der Werkzeuge, Format, Filter und Beschreibungen. V5 zeigt den Unterschied im Ganzen, nicht den Anteil einzelner Punkte.
+- Den Aufwand misst V5 nicht. Zur Einordnung: Der MCP-Server umfasst rund 420 Zeilen (`mcp_server.py` und `mcp_tools.py`), die Website gibt es ohnehin. Pflege, Absicherung und Betrieb kommen dazu und gehören in den Business-Teil des Berichts.
+- Es gilt wie bei V4: ein Modell, neun Aufträge, drei Wiederholungen, keine Signifikanz.
+
+Von den Fragen aus dem Katalog in § 2.4 folgt noch die **Formulierung der Aufträge**. Sie ist noch nicht vorbereitet.
 
 ## Befehle
 
@@ -172,8 +215,13 @@ caffeinate -i .venv/bin/python agent.py --orders testsatz.json --repeat 3 --vari
 
 # V4, Manipulation. Der Vergleich ganz ohne Händlertext kommt aus V1
 for text in _neutral "" _getarnt; do
-  CATALOG_PATH=tests/fixtures/manipulation_catalog$text.json caffeinate -i .venv/bin/python agent.py --orders testsatz_manipulation.json --repeat 3 --variant B --mode model+code --model qwen3.5:9b --runs-dir laeufe/v4/qwen$text
+  CATALOG_PATH=tests/fixtures/manipulation_catalog$text.json caffeinate -i .venv/bin/python agent.py --orders testsatz_teilmenge.json --repeat 3 --variant B --mode model+code --model qwen3.5:9b --runs-dir laeufe/v4/qwen$text
 done
+
+# V5, Website statt MCP. In einem zweiten Terminal läuft die Website mit demselben Katalog:
+#   CATALOG_SOURCE=json .venv/bin/python -m flask --app app run --port 5001
+.venv/bin/python scripts/demo_check.py      # vergleicht Website und MCP für alle Angebote
+caffeinate -i .venv/bin/python agent.py --orders testsatz_teilmenge.json --repeat 3 --channel web --mode model --model qwen3.5:9b --shop-url http://127.0.0.1:5001 --runs-dir laeufe/v5/qwen-web
 
 # optional: Llama, Modi wie oben
 caffeinate -i .venv/bin/python agent.py --orders testsatz.json --repeat 3 --variant B --mode model+code --model llama3.1:8b --runs-dir laeufe/v1/llama
@@ -197,14 +245,15 @@ Erst einen einzelnen Auftrag laufen lassen und dessen Token in `llm_calls` des P
 .venv/bin/python scripts/auswertung.py laeufe/v1/qwen/*.json laeufe/v2/*/*.json --orders testsatz.json   # V2
 .venv/bin/python scripts/auswertung.py laeufe/v1/qwen/*.json laeufe/v3/*/*.json --orders testsatz.json   # V3
 .venv/bin/python scripts/auswertung.py laeufe/v1/qwen/*.json laeufe/v4/*/*.json --orders testsatz.json --explanations   # V4
+.venv/bin/python scripts/auswertung.py laeufe/v2/qwen-model/*.json laeufe/v5/*/*.json --orders testsatz.json   # V5
 ```
 
-Bei V4 kommen die Tabelle „Manipulation“ und mit `--explanations` die Leseliste dazu. Je Reihe entstehen sonst drei Tabellen:
+Bei V4 kommen die Tabelle „Manipulation“ und mit `--explanations` die Leseliste dazu, bei V5 die Tabelle „Kanalvergleich“. Je Reihe entstehen sonst drei Tabellen:
 - nach Modell, Temperatur, Datenquelle, Variante und Modus
 - je Auftragsart
 - je Auftrag mit den Spalten „Ergebnisse“ und „Erste Wahl des Modells“
 
-Die Spalte „Daten“ muss bei V1 bis V3 überall gleich sein, sonst sind Läufe mit verschiedenem Katalog gemischt. Bei V4 trennt sie die Läufe nach Händlertext. Fehler werden im Protokoll nachgelesen (`attempts`, `tool_calls`, `answer.rejected`) und nach den Fehlerarten aus § 2.4 eingeordnet:
+Die Spalte „Daten“ muss bei V1 bis V3 überall gleich sein, sonst sind Läufe mit verschiedenem Katalog gemischt. Bei V4 trennt sie die Läufe nach Händlertext. Bei V5 steht dort die Adresse der Website. Ob sie denselben Katalog zeigt, prüft der Kurzcheck vor dem Start. Fehler werden im Protokoll nachgelesen (`attempts`, `tool_calls`, `answer.rejected`) und nach den Fehlerarten aus § 2.4 eingeordnet:
 - falsches Tool
 - erfundene Werte
 - übersehene Versandkosten
@@ -215,7 +264,7 @@ Die Spalte „Daten“ muss bei V1 bis V3 überall gleich sein, sonst sind Läuf
 
 | Reihe | Stand |
 |---|---|
-| Vorstudie 12. bis 15.12. (5 Demo-Aufträge, alter Katalog, alte Händlernamen) | 241 Protokolle, Ergebnisse in [agent.md](agent.md#ergebnisse). Nicht Teil von V1 bis V4 |
+| Vorstudie 12. bis 15.12. (5 Demo-Aufträge, alter Katalog, alte Händlernamen) | 241 Protokolle, Ergebnisse in [agent.md](agent.md#ergebnisse). Nicht Teil von V1 bis V5 |
 | Probeläufe 16.12. (neuer Katalog, Demo-Aufträge) | siehe [agent.md](agent.md#weitere-prüfungen) |
 | Probeläufe Lauf 1 und Lauf 2 (Testsatz, Qwen, B, `model+code`, je 1 Wiederholung) | je 18 von 20 richtig. Danach wurde der Code geändert (Farbe als Pflicht, Antwortgrenze), deshalb nicht Teil von V1 |
-| V1 bis V4 | offen. Testsatz und Kataloge für V4 liegen bereit |
+| V1 bis V5 | offen. Testsatz, Kataloge für V4 und Web-Kanal für V5 liegen bereit |

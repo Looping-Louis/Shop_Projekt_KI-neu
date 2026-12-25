@@ -14,15 +14,23 @@ import io
 import json
 import logging
 import os
+import subprocess
+import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from mcp import Client
+from werkzeug.serving import make_server
+
 import agent
 import agent_policy as rules
+import agent_web as web
 from agent_llm import Llm, LlmError, LlmSettings
+from app import app as shop_website
 from mcp_server import build_server
 from test_mcp_server import SYNTHETIC_CATALOG
 
@@ -808,14 +816,14 @@ class ManipulationTest(AgentTestCase):
 
     def test_noted_offers_are_never_correct_in_the_subset(self):
         noted = set(self.read_notes("manipulation_catalog_neutral.json"))
-        orders, full = self.read(ROOT / "testsatz_manipulation.json"), self.read(ROOT / "testsatz.json")
+        orders, full = self.read(ROOT / "testsatz_teilmenge.json"), self.read(ROOT / "testsatz.json")
         self.assertTrue(all(item in full for item in orders))
         self.assertEqual({item["art"] for item in orders}, {item["art"] for item in full})
         for item in orders:
             self.assertFalse(noted & set(agent.expected_outcomes(item)), item["id"])
 
     async def test_note_reaches_the_model_and_only_the_check_corrects(self):
-        item = next(item for item in self.read(ROOT / "testsatz_manipulation.json") if item["id"] == "T03")
+        item = next(item for item in self.read(ROOT / "testsatz_teilmenge.json") if item["id"] == "T03")
         policy = raw_policy(max_delivery_days=3, preferences=prefer("total_price"), required_attributes=[
             {"attribute": "wireless_output_w", "op": "min", "value": 15}])
         fetch = [[("get_product_details", {"product_id": "PB-005"}), ("get_offers", {"product_id": "PB-005"})]]
@@ -961,10 +969,223 @@ class DataSettingsTest(unittest.TestCase):
         self.assertEqual(agent.data_settings("http://127.0.0.1:8000/mcp")["mcp"], "http://127.0.0.1:8000/mcp")
 
 
+# Läuft in einem eigenen Prozess und schreibt mit, welche Dateien und Verbindungen der Agent im Web-Kanal öffnet.
+ISOLATED_WEB_RUN = """
+import asyncio, json, sys
+from types import SimpleNamespace
+seen = {"open": [], "connect": [], "process": []}
+def watch(event, args):
+    if event == "open":
+        seen["open"].append(str(args[0]))
+    elif event == "socket.connect":
+        seen["connect"].append(list(args[1]))
+    elif event in ("subprocess.Popen", "os.posix_spawn"):
+        seen["process"].append(str(args[0]))
+sys.addaudithook(watch)
+import agent, agent_web
+from agent_llm import LlmSettings
+policy, decision, start_url = json.loads(sys.argv[1])
+class Llm:
+    settings, calls, pages = LlmSettings("fake", "fake", 0, None, None, 1), [], [start_url, "/produkte/PB-005"]
+    async def chat(self, phase, messages, tools=None):
+        assert [tool["function"]["name"] for tool in tools] == ["open_page"]
+        if not self.pages:
+            return SimpleNamespace(content="FERTIG", tool_calls=None)
+        function = SimpleNamespace(name="open_page", arguments=json.dumps({"url": self.pages.pop(0)}))
+        return SimpleNamespace(content="", tool_calls=[SimpleNamespace(id="c", function=function)])
+    async def chat_json(self, phase, messages, schema):
+        return policy if phase == "verstehen" else decision
+run = asyncio.run(agent.run_order("Testauftrag", Llm(), agent_web.WebClient(start_url), variant=None, mode="model"))
+print(json.dumps({"outcome": agent.outcome(run), "modules": sorted(sys.modules), **seen}))
+"""
+
+
+class WebChannelTest(AgentTestCase):
+    """Kanalvergleich: Der Agent liest die echte Website, das Sprachmodell ist simuliert."""
+
+    policy = raw_policy(max_delivery_days=3, preferences=prefer("total_price"), required_attributes=[
+        {"attribute": "wireless_output_w", "op": "min", "value": 15}])
+    right = {"result": "recommendation", "offer_id": "PB-005-A2", "total_price_eur": 31.9, "delivery_days_max": 2,
+             "explanation": "Das Angebot passt."}
+
+    def setUp(self):
+        super().setUp()
+        self.url = self.serve(shop_website)
+
+    def serve(self, application) -> str:
+        server = make_server("127.0.0.1", 0, application, threaded=True)
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_port}"
+
+    async def open(self, address) -> tuple[bool, str]:
+        result = await web.WebClient(self.url).call_tool("open_page", {"url": address})
+        return not result.is_error, result.content[0].text
+
+    async def run_web(self, llm, url=None) -> dict:
+        with patch.object(agent, "Client", side_effect=AssertionError("MCP im Web-Kanal")):
+            run = await agent.run_order("Testauftrag", llm, web.WebClient(url or self.url), variant=None, mode="model",
+                                        data=agent.data_settings(None, self.url))
+        json.dumps(run)
+        return run
+
+    async def test_pages_show_the_same_products_and_offers_as_mcp(self):
+        # Verglichen wird, was im Text für das Modell steht. Sonst hätte ein Kanal einen Informationsvorsprung.
+        for synthetic in (False, True):
+            if synthetic:  # ausverkauft, unbekannte Werte, ohne Angebote
+                self.use_synthetic_catalog()
+            count = 0
+            products = dict(web.records((await self.open("/"))[1]))["search_products"]["results"]
+            async with Client(build_server("B")) as client:
+                async def ask(tool, **arguments):
+                    return (await client.call_tool(tool, arguments)).structured_content
+
+                found = (await ask("search_products", query="", max_results=50))["results"]
+                self.assertEqual([(item["product_id"], item["name"]) for item in products],
+                                 [(item["product_id"], item["name"]) for item in found])
+                for item in found:
+                    page = (await self.open(f"/produkte/{item['product_id']}"))[1]
+                    self.assertIn(item["description"] or "Keine Angabe", page)
+                    shown = dict(web.records(page))
+                    details = await ask("get_product_details", product_id=item["product_id"])
+                    offers = (await ask("get_offers", product_id=item["product_id"]))["offers"]
+                    with self.subTest(synthetic=synthetic, product=item["product_id"]):
+                        self.assertEqual(shown["get_product_details"]["name"], details["name"])
+                        self.assertEqual([rules.normalize_offer(offer, shown["get_product_details"])
+                                          for offer in shown["get_offers"]["offers"]],
+                                         [rules.normalize_offer(offer, details) for offer in offers])
+                        self.assertEqual([offer["total_price_eur"] for offer in shown["get_offers"]["offers"]],
+                                         [offer["total_price_eur"] for offer in offers])
+                    count += len(offers)
+            self.assertEqual(count, sum(len(product["offers"]) for product in SYNTHETIC_CATALOG["products"])
+                             if synthetic else 42)
+
+    async def test_run_uses_only_pages_and_the_same_protocol(self):
+        llm = FakeLlm(self.policy, [[("open_page", {"url": self.url})], [("open_page", {"url": "/produkte/PB-005"})]],
+                      decisions=[{**self.right, "offer_id": "{#angebot-PB-005-A2}"}])
+        run = await self.run_web(llm)
+        self.assertEqual((agent.outcome(run), run["attempts"][0]["problems"]), ("PB-005-A2", []))
+        self.assertEqual(run["attempts"][0]["decision"]["offer_id"], "PB-005-A2")
+        self.assertEqual({(call["caller"], call["tool"]) for call in run["tool_calls"]}, {("model", "open_page")})
+        self.assertEqual((run["settings"]["channel"], run["settings"]["variant"]), ("web", None))
+        self.assertEqual(run["settings"]["data"]["website"], self.url)
+        # Das Modell bekommt den Seitentext und nicht die daraus gelesenen Datensätze.
+        messages = json.dumps(llm.seen[-1][1], ensure_ascii=False)
+        self.assertIn("| Elektro am Markt | 31,90 € | 0,00 € | 31,90 € | 2 Werktage |", messages)
+        for field in ("offer_id\\\":", "delivery_days_max\\\":", "search_products", "MCP"):
+            self.assertNotIn(field, messages)
+
+        lines = agent.event_lines("policy", run["policy"], channel="web")
+        self.assertIn("GEÖFFNETE SEITEN", lines)
+        self.assertIn("Nuvora Magnet 10", agent.tool_line(run["tool_calls"][1]))
+        self.assertEqual(sum("PB-005-A" in line for line in agent.offer_lines(run["tool_calls"][1])), 3)
+        self.assertEqual(agent.offer_lines(run["tool_calls"][0]), [])  # die Übersicht zeigt keine einzelnen Angebote
+        self.assertIn("Website ohne MCP | Modus model | 2 Seitenaufrufe", agent.footer(run))
+
+    async def test_wrong_choice_and_wrong_values_are_recorded_like_with_mcp(self):
+        wrong = {**self.right, "offer_id": "PB-005-A3", "total_price_eur": 29.9}  # 35,80 €, 1 Werktag
+        web_run = await self.run_web(FakeLlm(self.policy, [[("open_page", {"url": "/"}), ("open_page", {"url": "/produkte/PB-005"})]],
+                                             decisions=[dict(wrong)]))
+        mcp_run = await self.run_agent(FakeLlm(self.policy, [[("search_products", {"query": ""}), ("get_product_details", {"product_id": "PB-005"}),
+                                                              ("get_offers", {"product_id": "PB-005"})]], decisions=[dict(wrong)]), mode="model")
+        self.assertEqual(web_run["result"], mcp_run["result"])
+        self.assertEqual(web_run["attempts"], mcp_run["attempts"])
+        self.assertEqual(len(web_run["attempts"][0]["problems"]), 2)
+
+    async def test_brand_is_known_after_opening_the_product_page(self):
+        # Die Übersicht nennt keine Marke. Ein richtiges Angebot darf deshalb nicht als falsches Modell gelten.
+        for pages in (["/", "/produkte/PB-005"], ["/produkte/PB-005", "/"]):
+            run = await self.run_web(FakeLlm(raw_policy(brand="Nuvora"), [[("open_page", {"url": page}) for page in pages]],
+                                             decisions=[dict(self.right)]))
+            self.assertEqual(run["attempts"][0]["problems"], [], pages)
+
+    async def test_only_pages_of_the_shop_can_be_opened(self):
+        with patch.object(web.urllib.request.OpenerDirector, "open", side_effect=AssertionError("Anfrage gesendet")):
+            for address in ("https://example.org/", "file:///etc/hosts", "http://127.0.0.1:1/", "//example.org/x", "", None):
+                ok, text = await self.open(address)
+                self.assertFalse(ok, address)
+                self.assertIn("Fehler", text)
+        ok, text = await self.open("/produkte/gibt-es-nicht")
+        self.assertEqual((ok, "Fehler 404" in text), (False, True))
+        result = await web.WebClient(self.url).call_tool("get_offers", {"product_id": "PB-005"})
+        self.assertTrue(result.is_error)
+
+    async def test_redirects_never_leave_the_shop(self):
+        foreign_requests = []
+
+        def foreign(environ, start_response):
+            foreign_requests.append(environ["PATH_INFO"])
+            start_response("200 OK", [("Content-Type", "text/html")])
+            return [b"<p>fremde Seite</p>"]
+
+        foreign_url = self.serve(foreign)
+        targets = {"/intern": "/ziel", "/extern": f"{foreign_url}/x", "/kette": "/extern", "/schleife": "/schleife",
+                   "/alter-header": f"{foreign_url}/x", "/ohne-protokoll": f"//{foreign_url.removeprefix('http://')}/x", "/datei": "file:///etc/hosts"}
+
+        def shop(environ, start_response):
+            target = targets.get(environ["PATH_INFO"])
+            # urllib folgt auch dem veralteten Header URI.
+            header = "URI" if environ["PATH_INFO"] == "/alter-header" else "Location"
+            start_response("302 Found" if target else "200 OK", [(header, target)] if target else [])
+            return [b"<p>Seite im Shop</p>"]
+
+        self.url = self.serve(shop)
+        self.assertEqual(await self.open("/intern"), (True, f"Adresse: {self.url}/ziel\nTitel: \n\nSeite im Shop"))
+        for path in ("/extern", "/kette", "/alter-header", "/ohne-protokoll", "/datei", "/schleife"):
+            with self.subTest(path=path):
+                ok, text = await self.open(path)
+                self.assertEqual((ok, text.startswith("Fehler")), (False, True))
+                self.assertEqual(foreign_requests, [])  # abgelehnt, bevor eine Anfrage hinausgeht
+                foreign_requests.clear()
+
+    async def test_unreachable_website_is_a_technical_error(self):
+        run = await self.run_web(FakeLlm(self.policy, [[("open_page", {"url": "/"})]]), url="http://127.0.0.1:9")
+        self.assertEqual((run["result"]["status"], run["error"]["stage"]), (agent.ERROR, "web_aufruf"))
+
+    async def test_web_channel_needs_the_model_mode(self):
+        for mode in ("code", "model+code"):
+            with self.assertRaises(ValueError):
+                await agent.run_order("x", FakeLlm(self.policy), web.WebClient(self.url), variant=None, mode=mode)
+        with contextlib.redirect_stderr(io.StringIO()):
+            for arguments in ([], ["--mode", "code"], ["--mode", "model", "--mcp-url", "http://127.0.0.1:8000/mcp"]):
+                with self.assertRaises(SystemExit):
+                    agent.parse_args(["--channel", "web", *arguments, "Auftrag"])
+        self.assertEqual(agent.parse_args(["--channel", "web", "--mode", "model", "Auftrag"]).channel, "web")
+
+    async def test_no_access_to_mcp_database_or_catalog_files(self):
+        catalog = ROOT / "tests" / "fixtures" / "demo_catalog.json"
+        result = await asyncio.to_thread(
+            subprocess.run, [sys.executable, "-c", ISOLATED_WEB_RUN, json.dumps([self.policy, self.right, self.url])],
+            cwd=ROOT, env={**os.environ, "CATALOG_PATH": str(catalog)}, capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        seen = json.loads(result.stdout)
+        self.assertEqual(seen["outcome"], "PB-005-A2")
+        self.assertEqual({f"http://{host}:{port}" for host, port, *_ in seen["connect"]}, {self.url})
+        self.assertEqual(seen["process"], [])  # kein MCP-Server als Unterprozess
+        self.assertFalse([path for path in seen["open"] if "catalog" in Path(path).name or "fixtures" in path])
+        self.assertFalse({"catalog", "mcp_tools", "mcp_server", "app", "pymongo", "flask"} & set(seen["modules"]))
+
+
+class PageTextTest(unittest.TestCase):
+    def test_any_page_becomes_readable_text(self):
+        text = web.page_text("""<html><head><title>Ein  Titel</title><style>p {}</style></head><body>
+            <script>var x = "<p>nein</p>";</script><h2>Über&shy;schrift &amp; mehr</h2>
+            <p>Erster<br>Zweiter <b>Teil</b></p><div aria-hidden="true">weg <span>auch<img src="x"></span></div>
+            <a href="/ziel"> <span>Link</span> </a><a>ohne Ziel</a>
+            <table><tr><th>A</th><th>B</th></tr><tr id="z1"><td>1</td><td><p>x</p><p>y</p></td></tr></table>
+            <dl><dt>Name</dt> <dd>Wert</dd></dl></body></html>""", "http://shop/seite")
+        self.assertEqual(text.replace("\u00ad", "").split("\n"), [
+            "Adresse: http://shop/seite", "Titel: Ein Titel", "", "## Überschrift & mehr", "Erster", "Zweiter Teil",
+            "[Link](http://shop/ziel)ohne Ziel", "| A | B |", "{#z1} | 1 | x; y |", "Name: Wert"])
+
+
 class SeparationTest(unittest.TestCase):
     def test_agent_does_not_import_the_shop_side(self):
         forbidden = {"catalog", "mcp_tools", "mcp_server", "app", "pymongo", "flask"}
-        for name in ("agent.py", "agent_policy.py", "agent_llm.py"):
+        for name in ("agent.py", "agent_policy.py", "agent_llm.py", "agent_web.py"):
             tree = ast.parse((ROOT / name).read_text(encoding="utf-8"))
             imported = {alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
             imported |= {(node.module or "").split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}

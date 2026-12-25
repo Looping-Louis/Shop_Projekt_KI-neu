@@ -21,7 +21,7 @@ Der lokale Shop und die Produktlinks des lokal gestarteten Agenten verwenden Por
 
 ## Datenquelle
 
-Website und MCP-Server sind getrennte Prozesse, lokal wie auf Render. Beide importieren [catalog.py](catalog.py) und lesen bei jeder Anfrage über `load_catalog()` neu, ohne Zwischenspeicher. Gemeinsam sind der Code und die Datenquelle. Der Agent nutzt `catalog.py` nicht, er bekommt alle Daten über die MCP-Tools. Woher gelesen wird, legt `CATALOG_SOURCE` fest:
+Website und MCP-Server sind getrennte Prozesse, lokal wie auf Render. Beide importieren [catalog.py](catalog.py) und lesen bei jeder Anfrage über `load_catalog()` neu, ohne Zwischenspeicher. Gemeinsam sind der Code und die Datenquelle. Der Agent nutzt `catalog.py` nicht, er bekommt alle Daten über die MCP-Tools oder, nur für den Kanalvergleich, von der Website. Woher gelesen wird, legt `CATALOG_SOURCE` fest:
 
 | `CATALOG_SOURCE` | Quelle | Weitere Variablen |
 |---|---|---|
@@ -214,7 +214,7 @@ export CATALOG_SOURCE=json
 .venv/bin/python scripts/auswertung.py                     # Protokolle als Tabellen (Läufe, richtig, Fehler, Dauer)
 ```
 
-Den MCP-Server startet der Agent selbst. Mit `--variant A|B` wählt man die Schnittstelle, mit `--mode code|model+code|model`, wer die Vorgaben prüft.
+Den MCP-Server startet der Agent selbst. Mit `--variant A|B` wählt man die Schnittstelle, mit `--mode code|model+code|model`, wer die Vorgaben prüft. Mit `--channel web --mode model` liest der Agent statt der MCP-Tools nur die Website ([Kanalvergleich](docs/versuchsplan.md#v5-kanalvergleich)).
 
 Für OpenAI nutzt der Agent `gpt-6-luna` über Chat Completions. Er setzt `reasoning_effort="none"`, damit Luna die Shop-Funktionen aufrufen kann. [OpenAI-Konfiguration](docs/agent.md#openai-statt-ollama)
 
@@ -232,7 +232,7 @@ Die Tests setzen ihre Datenquelle selbst und laufen deshalb unabhängig davon, o
 
 - Shop-Tests ([tests/test_shop.py](tests/test_shop.py)): MongoDB ist durch eine Fake-Collection ersetzt.
 - Die MCP-Tests prüfen beide Varianten über den In-Memory-Client des SDK mit dem lokalen Demokatalog. Für Sonderfälle wie „ausverkauft“ und „ohne Angebote“ verwenden sie zusätzliche Testdaten. [MCP-Tests](tests/test_mcp_server.py)
-- Agenten-Tests ([tests/test_agent.py](tests/test_agent.py)): derselbe echte Server, aber ein simuliertes Sprachmodell.
+- Agenten-Tests ([tests/test_agent.py](tests/test_agent.py)): derselbe echte Server und für den Web-Kanal die echte Website auf einem lokalen Port, aber ein simuliertes Sprachmodell.
 - [tests/test_auswertung.py](tests/test_auswertung.py): das Auswertungsskript mit künstlichen Protokollen.
 
 ## Weitere Dokumentation

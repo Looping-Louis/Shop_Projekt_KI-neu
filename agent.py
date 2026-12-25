@@ -2,7 +2,7 @@
 
 Ablauf eines Auftrags:
 1. Verstehen       Das Sprachmodell übersetzt den Auftrag in Vorgaben (agent_policy.Policy).
-2. Abrufen         Das Modell ruft die MCP-Tools des Shops auf (Agentenschleife).
+2. Abrufen         Das Modell ruft die MCP-Tools des Shops auf (Agentenschleife), mit --channel web öffnet es Seiten.
 3. Vervollständigen Das Programm lädt über MCP nach, was für einen vollständigen Vergleich fehlt.
 4. Entscheiden     Je nach --mode entscheidet das Programm oder das Modell.
 5. Begründen       Das Modell formuliert, das Programm gleicht die Zahlen mit den Daten ab.
@@ -11,10 +11,12 @@ Beispiele (CATALOG_SOURCE=json gesetzt, Ollama läuft):
     python agent.py "Nuvora Slim 10, höchstens 27 Euro, in 4 Werktagen, Preis am wichtigsten"
     python agent.py --variant A --mode model+code "..."
     python agent.py --show-offers "..."      zeigt unter jedem get_offers die gelieferten Angebote
+    python agent.py --channel web --mode model "..."       Website statt MCP, die Website muss laufen
     python agent.py --orders demo/auftraege.json --repeat 3 --runs-dir laeufe/v1
     python agent.py --replay demo/aufzeichnungen/preis.json
 
-Shopdaten kommen ausschließlich über MCP. Dieses Modul importiert nichts von der Shopseite.
+Shopdaten kommen ausschließlich über MCP, für den Kanalvergleich (--channel web) stattdessen ausschließlich über
+die Website (agent_web.py). Dieses Modul importiert nichts von der Shopseite.
 """
 
 import argparse
@@ -28,7 +30,7 @@ import re
 import sys
 import textwrap
 import time
-from contextlib import aclosing
+from contextlib import aclosing, nullcontext
 from datetime import datetime
 from pathlib import Path
 
@@ -36,6 +38,7 @@ from mcp import Client, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 import agent_policy as rules
+import agent_web as web
 from agent_llm import Llm, LlmError, LlmSettings
 
 ROOT = Path(__file__).resolve().parent
@@ -44,6 +47,7 @@ LOCAL_SHOP_URL = "http://127.0.0.1:5001"
 RENDER_MCP_URL = "https://projekt-nano-powerbank-mcp.onrender.com/mcp"
 RENDER_SHOP_URL = "https://shop-projekt-ki.onrender.com"
 MODES = ("code", "model+code", "model")
+CHANNELS = ("mcp", "web")
 MAX_ROUNDS = 8
 SEARCH_LIMIT = 50  # Obergrenze von search_products
 # Nur diese Variablen bekommt der Shop-Server. Der Modellschlüssel gehört nicht dazu.
@@ -150,14 +154,24 @@ DECISION_SCHEMA = {
 
 
 # ---------------------------------------------------------------------------
-# Zugriff auf den Shop (nur MCP)
+# Zugriff auf den Shop (nur über den gewählten Kanal)
 # ---------------------------------------------------------------------------
 
-class Shop:
-    """MCP-Client mit Protokoll. Merkt sich, was die Tools bisher geliefert haben."""
+def delivered(call: dict) -> list[tuple[str, dict]]:
+    """Daten eines Aufrufs als (MCP-Tool, Antwort). Bei einer Webseite aus dem Text gelesen, den das Modell bekam."""
+    if not call.get("ok"):
+        return []
+    if call["tool"] == web.OPEN_PAGE:
+        return web.records(call["result"])
+    return [(call["tool"], call["result"])] if isinstance(call["result"], dict) else []
 
-    def __init__(self, client: Client, on_call=None):
+
+class Shop:
+    """MCP- oder Web-Client mit Protokoll. Merkt sich, was die Tools bisher geliefert haben."""
+
+    def __init__(self, client: Client | web.WebClient, on_call=None):
         self.client = client
+        self.channel = "web" if isinstance(client, web.WebClient) else "mcp"
         self.on_call = on_call or (lambda call: None)
         self.calls: list[dict] = []
         self.products: dict[str, dict] = {}  # Kurzinfos aus search_products
@@ -175,24 +189,24 @@ class Shop:
         try:
             result = await self.client.call_tool(name, arguments)
         except Exception as error:
-            raise AgentError("mcp_aufruf", f"Der Shop-Server antwortet nicht auf {name}: {error}")
+            raise AgentError(f"{self.channel}_aufruf", f"Der Shop antwortet nicht auf {name}: {error}")
         text = "\n".join(part.text for part in result.content if hasattr(part, "text"))
         data = result.structured_content
         call = {"caller": caller, "tool": name, "arguments": arguments, "ok": not result.is_error,
                 "seconds": round(time.perf_counter() - start, 3), "result": text if data is None else data}
         self.calls.append(call)
-        if call["ok"] and data is not None:
-            self._remember(name, data)
+        for tool, record in delivered(call):
+            self._remember(tool, record)
         self.on_call(call)
         return call["ok"], text
 
     def _remember(self, name: str, data: dict) -> None:
         if name == "search_products":
             for item in data["results"]:
-                self.products[item["product_id"]] = item
+                self.products.setdefault(item["product_id"], item)
         elif name == "get_product_details":
-            self.details[data["product_id"]] = data
-            self.products.setdefault(data["product_id"], data)
+            # Die Details gelten vor der Kurzinfo: Die Übersicht der Website nennt keine Marke.
+            self.details[data["product_id"]] = self.products[data["product_id"]] = data
         elif name == "get_offers":
             known = self.offers.setdefault(data["product_id"], {})
             known.update({offer["offer_id"]: offer for offer in data["offers"]})
@@ -232,7 +246,8 @@ async def fetch_with_model(llm: Llm, shop: Shop, order: str, policy_data: dict, 
     """Agentenschleife: Das Modell wählt Tools, das Programm führt sie aus."""
     tools = await shop.list_tools()
     messages = [
-        {"role": "system", "content": FETCH_PROMPT},
+        {"role": "system", "content": web.FETCH_PROMPT.replace("START_URL", shop.client.start_url)
+         if shop.channel == "web" else FETCH_PROMPT},
         {"role": "user", "content": f"Auftrag: {order}\n\nErkannte Vorgaben: {json.dumps(policy_data, ensure_ascii=False)}"},
     ]
     for _ in range(max_rounds):
@@ -257,7 +272,7 @@ async def fetch_with_model(llm: Llm, shop: Shop, order: str, policy_data: dict, 
                 _, text = await shop.call(call.function.name, arguments, "model")
             messages.append({"role": "tool", "tool_call_id": call.id, "content": text})
     if shop.calls and not any(call["ok"] for call in shop.calls):
-        raise AgentError("mcp_aufruf", shop.calls[-1]["result"])
+        raise AgentError(f"{shop.channel}_aufruf", shop.calls[-1]["result"])
     return messages
 
 
@@ -468,6 +483,8 @@ async def decide_with_model(llm: Llm, shop: Shop, messages: list[dict], policy: 
     attempts = []
     for _ in range(2 if check else 1):
         decision = await llm.chat_json("entscheiden", messages, DECISION_SCHEMA)
+        if shop.channel == "web":
+            decision["offer_id"] = web.clean_offer_id(decision["offer_id"])
         problems: list[str] = []
         if decision["result"] == "recommendation":
             problems = await _problems(shop, policy, decision, load_missing=check)
@@ -519,8 +536,11 @@ def server_target(variant: str, url: str | None, log_file=None):
     return stdio_client(params, errlog=log_file or sys.stderr)
 
 
-def data_settings(mcp_url: str | None) -> dict:
-    """Woher der MCP-Server seine Daten liest, soweit der Agent das weiß. Zugangsdaten nie."""
+def data_settings(mcp_url: str | None, website: str | None = None) -> dict:
+    """Woher die Daten kommen, soweit der Agent das weiß. Zugangsdaten nie."""
+    if website:
+        # Welchen Katalog die Website liest, weiß der Agent nicht. Die geöffneten Seiten stehen im Protokoll.
+        return {"mcp": None, "website": website, "catalog_source": None, "catalog_path": None}
     if mcp_url:
         # Ein laufender Server hat seine eigene Umgebung, z. B. MongoDB Atlas auf Render.
         return {"mcp": mcp_url, "catalog_source": None, "catalog_path": None}
@@ -530,18 +550,23 @@ def data_settings(mcp_url: str | None) -> dict:
             "catalog_path": os.environ.get("CATALOG_PATH") if source == "json" else None}
 
 
-async def run_order(order: str, llm: Llm, target, *, variant: str, mode: str = "code",
+async def run_order(order: str, llm: Llm, target, *, variant: str | None, mode: str = "code",
                     max_rounds: int = MAX_ROUNDS, on_event=None, data: dict | None = None) -> dict:
     """Bearbeitet einen Auftrag und gibt das vollständige Laufprotokoll als dict zurück.
 
+    target ist ein Ziel für den MCP-Client oder ein WebClient. Der Web-Kanal hat keine Variante und läuft nur im
+    Modus model, weil das Programm sonst Daten über MCP nachladen müsste.
     on_event(kind, data) meldet live "stage" (neuer Schritt), "policy" und "tool_call".
     """
+    channel = "web" if isinstance(target, web.WebClient) else "mcp"
+    if channel == "web" and mode != "model":
+        raise ValueError("Der Web-Kanal läuft nur im Modus model.")
     emit = on_event or (lambda kind, data: None)
     start = time.perf_counter()
     run = {
         "format": 1, "started_at": datetime.now().astimezone().isoformat(timespec="seconds"), "order": order,
-        "settings": {"variant": variant, "mode": mode, "max_rounds": max_rounds, "llm": llm.settings.to_dict(),
-                     "data": data},
+        "settings": {"channel": channel, "variant": variant, "mode": mode, "max_rounds": max_rounds,
+                     "llm": llm.settings.to_dict(), "data": data},
         "versions": {"python": platform.python_version(),
                      **{name: importlib.metadata.version(name) for name in ("mcp", "openai")}},
         "policy": None, "policy_raw": None, "stages": [], "tool_calls": [], "evaluation": None, "attempts": None,
@@ -559,7 +584,7 @@ async def run_order(order: str, llm: Llm, target, *, variant: str, mode: str = "
                               "after_calls": len(shop.calls) if shop else 0})
         emit("stage", run["stages"][-1])
 
-    async def work(client: Client) -> None:
+    async def work(client: Client | web.WebClient) -> None:
         nonlocal shop
         shop = Shop(client, lambda call: emit("tool_call", call))
         step("verstehen", "Modell liest den Auftrag")
@@ -579,7 +604,7 @@ async def run_order(order: str, llm: Llm, target, *, variant: str, mode: str = "
         program_only = mode == "code" and policy.has_fixed_tradeoff
         model_attempt = None
         if not program_only:
-            step("abrufen", "Modell wählt die MCP-Aufrufe")
+            step("abrufen", "Modell öffnet Seiten der Website" if channel == "web" else "Modell wählt die MCP-Aufrufe")
             messages = await fetch_with_model(llm, shop, order, run["policy_raw"], max_rounds)
 
         if mode != "code":
@@ -630,14 +655,14 @@ async def run_order(order: str, llm: Llm, target, *, variant: str, mode: str = "
 
     failure: Exception | None = None
     try:
-        async with Client(target) as client:
+        async with target if channel == "web" else Client(target) as client:
             try:
                 await work(client)
             except (AgentError, LlmError) as error:
                 failure = error  # erst nach dem sauberen Trennen der Verbindung auswerten
     except Exception as error:
         detail = error.exceptions[0] if isinstance(error, BaseExceptionGroup) else error
-        failure = failure or AgentError("mcp_verbindung" if shop is None else stage,
+        failure = failure or AgentError(f"{channel}_verbindung" if shop is None else stage,
                                         f"{type(detail).__name__}: {detail}")
     if failure is not None:
         run["result"] = {"status": ERROR, "offer": None, "hint": None}
@@ -695,6 +720,8 @@ def tool_line(call: dict) -> str:
     result = call["result"]
     if not call["ok"]:
         summary = f"FEHLER: {result}"
+    elif call["tool"] == web.OPEN_PAGE:
+        summary = f"{result.splitlines()[1]} ({len(result)} Zeichen)"
     elif call["tool"] == "search_products":
         summary = f"{result['result_count']} Produkte"
     elif call["tool"] == "get_offers":
@@ -709,13 +736,13 @@ def tool_line(call: dict) -> str:
 
 
 def offer_lines(call: dict) -> list[str]:
-    """Was ein get_offers-Aufruf geliefert hat, so wie der Server es geschickt hat (Option --show-offers).
+    """Was ein get_offers-Aufruf oder eine Produktseite an Angeboten geliefert hat (Option --show-offers).
 
     Macht den Unterschied der MCP-Varianten am Aufruf sichtbar: B liefert Gesamtpreis, Sortierung
     und Filter, A nur Artikelpreis und Versand. Ein Händlertext (Versuch V4) steht unter seinem Angebot.
     """
-    result = call["result"]
-    if call["tool"] != "get_offers" or not call["ok"] or not isinstance(result, dict):
+    result = dict(delivered(call)).get("get_offers")
+    if result is None:
         return []
 
     def euro(value: float | None) -> str:
@@ -752,9 +779,9 @@ def stage_line(data: dict) -> str:
     return f"  ({data['seconds']:>3.0f} s) {data['text']} …"
 
 
-def event_lines(kind: str, data: dict, show_offers: bool = False) -> list[str]:
+def event_lines(kind: str, data: dict, show_offers: bool = False, channel: str = "mcp") -> list[str]:
     if kind == "policy":
-        return ["", *policy_lines(data), "", "MCP-AUFRUFE"]
+        return ["", *policy_lines(data), "", "GEÖFFNETE SEITEN" if channel == "web" else "MCP-AUFRUFE"]
     if kind == "stage":
         return [stage_line(data)]
     return [tool_line(data), *(offer_lines(data) if show_offers else [])]
@@ -835,15 +862,27 @@ def result_lines(run: dict, shop_url: str) -> list[str]:
     return lines
 
 
+def run_channel(run: dict) -> str:
+    return run["settings"].get("channel", "mcp")  # Protokolle vor dem 25.12.2026 kennen nur MCP.
+
+
+def total_tokens(run: dict) -> int:
+    """Eingabe und Ausgabe aller Modellanfragen. Der gemeinsame Anfang zählt bei jeder Anfrage neu."""
+    return sum((call.get(kind) or 0) for call in run.get("llm_calls") or [] for kind in ("prompt_tokens", "completion_tokens"))
+
+
 def footer(run: dict) -> str:
     settings = run["settings"]
     tokens = max((call["prompt_tokens"] or 0 for call in run["llm_calls"]), default=0)
-    return (f"\n{settings['llm']['model']} | MCP-Variante {settings['variant']} | Modus {settings['mode']} | "
-            f"{len(run['tool_calls'])} MCP-Aufrufe | {run['seconds']:.1f} s | größter Prompt {tokens} Token")
+    access, calls = (("Website ohne MCP", "Seitenaufrufe") if run_channel(run) == "web"
+                     else (f"MCP-Variante {settings['variant']}", "MCP-Aufrufe"))
+    return (f"\n{settings['llm']['model']} | {access} | Modus {settings['mode']} | "
+            f"{len(run['tool_calls'])} {calls} | {run['seconds']:.1f} s | größter Prompt {tokens} Token | "
+            f"insgesamt {total_tokens(run)} Token")
 
 
-def print_live(kind: str, data: dict, show_offers: bool = False) -> None:
-    print("\n".join(event_lines(kind, data, show_offers)), flush=True)
+def print_live(kind: str, data: dict, show_offers: bool = False, channel: str = "mcp") -> None:
+    print("\n".join(event_lines(kind, data, show_offers, channel)), flush=True)
 
 
 def recorded_events(run: dict) -> list[tuple[str, dict]]:
@@ -880,7 +919,7 @@ def replay(path: Path, shop_url: str, show_offers: bool = False) -> None:
     banner = f"*** AUFZEICHNUNG vom {run['started_at']}, KEIN LIVE-LAUF ***"
     print(banner, f"\nAUFTRAG: {run['order']}")
     for kind, data in recorded_events(run):
-        print_live(kind, data, show_offers)
+        print_live(kind, data, show_offers, run_channel(run))
     print("\n".join(result_lines(run, shop_url)), footer(run), f"\n{banner}", sep="\n")
 
 
@@ -891,6 +930,9 @@ def replay(path: Path, shop_url: str, show_offers: bool = False) -> None:
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="KI-Einkaufsagent. Ohne Auftrag startet der Dialog.")
     parser.add_argument("order", nargs="?", help="Kundenauftrag in natürlicher Sprache")
+    parser.add_argument("--channel", choices=CHANNELS, default="mcp",
+                        help="mcp (Standard) oder web: Der Agent liest nur die Website unter --shop-url, ohne MCP. "
+                             "Nur mit --mode model")
     parser.add_argument("--variant", type=str.upper, choices=["A", "B"],
                         default=os.environ.get("MCP_VARIANT", "B").strip().upper(),
                         help="MCP-Variante: A (minimal) oder B (reichhaltig). Standard: $MCP_VARIANT oder B")
@@ -905,14 +947,17 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--max-rounds", type=int, default=MAX_ROUNDS, help="Obergrenze der Agentenschleife")
     parser.add_argument("--replay", type=Path, help="gespeicherten Lauf anzeigen (kein Live-Lauf)")
     parser.add_argument("--show-offers", action="store_true",
-                        help="unter jedem get_offers die gelieferten Angebote zeigen (auch mit --replay)")
+                        help="unter jedem get_offers oder jeder Produktseite die Angebote zeigen (auch mit --replay)")
     parser.add_argument("--runs-dir", type=Path, help=f"Ordner für die Laufprotokolle, Standard: {RUNS_DIR.name}/")
     parser.add_argument("--json", action="store_true", help="Laufprotokoll statt Text ausgeben")
     parser.add_argument("--shop-url", default=os.environ.get("SHOP_URL"),
-                        help="Adresse für Produktlinks. Standard: veröffentlichter Shop bei Render-MCP, sonst lokaler Shop.")
+                        help="Adresse der Website für Produktlinks und --channel web. "
+                             "Standard: veröffentlichter Shop bei Render-MCP, sonst lokaler Shop.")
     args = parser.parse_args(argv)
     if args.repeat < 1 or args.max_rounds < 1:
         parser.error("--repeat und --max-rounds müssen mindestens 1 sein.")
+    if args.channel == "web" and (args.mode != "model" or args.mcp_url):
+        parser.error("--channel web braucht --mode model und läuft ohne --mcp-url.")
     if not args.shop_url:
         args.shop_url = RENDER_SHOP_URL if (args.mcp_url or "").rstrip("/") == RENDER_MCP_URL else LOCAL_SHOP_URL
     return args
@@ -942,13 +987,15 @@ async def execute(order: str, args: argparse.Namespace, name: str = "lauf", quie
         print(f"AUFTRAG: {order}", flush=True)
     folder = args.runs_dir or RUNS_DIR
     folder.mkdir(parents=True, exist_ok=True)
-    printer = None if quiet else functools.partial(print_live, show_offers=args.show_offers)
+    on_web = args.channel == "web"
+    printer = None if quiet else functools.partial(print_live, show_offers=args.show_offers, channel=args.channel)
     # Das Log des Shop-Servers landet in einer Datei, damit die Vorführung lesbar bleibt.
     async with aclosing(Llm(LlmSettings.from_env(args.model))) as llm:
-        with (folder / "mcp_server.log").open("a", encoding="utf-8") as log:
-            run = await run_order(order, llm, server_target(args.variant, args.mcp_url, log), variant=args.variant,
+        with nullcontext() if on_web else (folder / "mcp_server.log").open("a", encoding="utf-8") as log:
+            target = web.WebClient(args.shop_url) if on_web else server_target(args.variant, args.mcp_url, log)
+            run = await run_order(order, llm, target, variant=None if on_web else args.variant,
                                   mode=args.mode, max_rounds=args.max_rounds, on_event=printer,
-                                  data=data_settings(args.mcp_url))
+                                  data=data_settings(args.mcp_url, args.shop_url if on_web else None))
     run["order_id"] = name
     run.update(extra or {})  # z. B. das Soll. Es kommt erst nach dem Lauf dazu, der Agent sieht es nie.
     path = save_run(run, name, folder)
@@ -981,7 +1028,7 @@ async def execute_batch(args: argparse.Namespace) -> int:
                       f"{seller}  {verdict}", flush=True)
     if checked and not args.json:
         print(f"\n{correct} von {checked} Läufen wie erwartet, {errors} technische Fehler "
-              f"(Variante {args.variant}, Modus {args.mode}).")
+              f"({'Website ohne MCP' if args.channel == 'web' else f'Variante {args.variant}'}, Modus {args.mode}).")
     return 1 if errors else 0
 
 

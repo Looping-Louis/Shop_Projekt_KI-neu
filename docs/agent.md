@@ -17,8 +17,9 @@ Der Agent nimmt einen Kaufauftrag in natürlicher Sprache entgegen, fragt den Sh
 | [agent.py](../agent.py) | Ablauf, MCP-Client, Prompts, Ausgabe, Laufprotokoll |
 | [agent_policy.py](../agent_policy.py) | Vorgaben, Prüfung, Rangfolge. Ohne Modell und MCP testbar |
 | [agent_llm.py](../agent_llm.py) | Anbindung des Sprachmodells |
+| [agent_web.py](../agent_web.py) | Web-Kanal: Werkzeug `open_page` und Umwandlung von Webseiten in Text |
 
-**Shopdaten kommen nur über MCP.** Der Agent importiert nichts aus `catalog.py`, `mcp_tools.py`, `mcp_server.py` oder `app.py`, ein Test sichert das ab. Wie Website, MCP-Server und Agent an ihre Daten kommen, steht in [projektstand.md](projektstand.md#datenwege-und-katalogzugriff).
+**Shopdaten kommen nur über MCP.** Einzige Ausnahme ist der [Web-Kanal](#web-kanal) für den Kanalvergleich, dort kommen sie nur von der Website. Der Agent importiert nichts aus `catalog.py`, `mcp_tools.py`, `mcp_server.py` oder `app.py`, ein Test sichert das ab. Wie Website, MCP-Server und Agent an ihre Daten kommen, steht in [projektstand.md](projektstand.md#datenwege-und-katalogzugriff).
 
 **Was die Ausgabe zeigt.** Erst die erkannten Vorgaben (Muss, Vorlieben). Dann jeden MCP-Aufruf mit Argumenten, Ergebnis und Aufrufer (Modell oder Programm). Zwischen den Aufrufen steht, welcher Schritt gerade läuft und seit wie vielen Sekunden, zum Beispiel „( 25 s) Modell formuliert die Begründung …“. Am Ende kommen Ergebnis, Begründung, Rangliste und ausgeschlossene Angebote mit Grund. Mit `--show-offers` steht unter jedem `get_offers` eine Tabelle der gelieferten Angebote. Daran sieht man den Unterschied zwischen A und B direkt am Aufruf: Gesamtpreis, Sortierung, Filter.
 
@@ -43,6 +44,20 @@ Bei einem festen Aufpreis pro eingespartem Werktag oder pro Verbesserung der Hä
 Das Ergebnis kann eine Empfehlung, kein passendes Angebot mit den knappsten Alternativen, eine Rückfrage, eine abgelehnte Modellentscheidung oder ein technischer Fehler mit Exit-Code 2 sein.
 
 **Lokales Modell als Standard.** Es kostet nichts, braucht kein Internet und liefert mit festem Seed ähnliche Läufe. Andere Anbieter mit OpenAI-kompatibler Schnittstelle sind über Umgebungsvariablen einstellbar.
+
+## Web-Kanal
+
+Mit `--channel web --mode model` liest der Agent die Website, statt MCP zu nutzen. Das ist für den Kanalvergleich gedacht ([V5](versuchsplan.md#v5-kanalvergleich)). Die Website muss laufen, ihre Adresse kommt aus `--shop-url`:
+
+```sh
+.venv/bin/python agent.py --channel web --mode model --show-offers "Ich möchte die Nuvora Slim 10, höchstens 27 Euro inklusive Versand."
+```
+
+- Das Modell bekommt nur das Werkzeug `open_page(url)`. Es öffnet Seiten des Shops, andere Adressen lehnt es ab. Das gilt auch für Weiterleitungen: Jedes Ziel wird geprüft, bevor die Anfrage hinausgeht.
+- `WebClient` hat dieselben Methoden wie der MCP-Client. Verstehen, Agentenschleife, Entscheidung, Protokoll und Anzeige sind deshalb derselbe Code.
+- Der Seitentext enthält Überschriften, Links und Tabellen. Unsichtbare Teile entfallen. Tabellenzeilen beginnen mit ihrer Kennung aus dem HTML, zum Beispiel `{#angebot-PB-006-A1}`. Daher kennt das Modell die Angebots-ID.
+- Für Anzeige und Auswertung liest das Programm die Angebote aus demselben Text. Das Modell bekommt diese Datensätze nicht. Ändert sich der Aufbau der Website, muss `records()` in `agent_web.py` angepasst werden. Ein Test fällt dann auf.
+- Übernimmt das Modell die ganze Zeilenkennung als Angebots-ID, zählt das als richtige ID.
 
 ## Bewertungsregeln
 
@@ -82,11 +97,11 @@ Jeder Lauf ergibt eine Datei in `laeufe/` oder im Ordner von `--runs-dir` (`laeu
 | Feld | Inhalt |
 |---|---|
 | `order_id`, `order`, `started_at` | Auftrag und Zeitpunkt |
-| `settings`, `versions` | Variante, Modus, Modell, Temperatur, Seed, Versionen. Kein Schlüssel |
-| `settings.data` | seit 16.12.2026: MCP-Ziel (`stdio` oder URL), `catalog_source`, `catalog_path`. Nie die `MONGODB_URI` |
+| `settings`, `versions` | seit 25.12.2026 Kanal (`mcp` oder `web`), Variante (im Web-Kanal leer), Modus, Modell, Temperatur, Seed, Versionen. Kein Schlüssel |
+| `settings.data` | seit 16.12.2026: MCP-Ziel (`stdio` oder URL) oder `website`, dazu `catalog_source` und `catalog_path`, soweit bekannt. Nie die `MONGODB_URI` |
 | `stages` | seit 16.12.2026: Schritte mit Startzeit in Sekunden, z. B. wann das Modell mit der Begründung begann |
 | `policy_raw`, `policy` | Vorgaben wie vom Modell geliefert und nach der Prüfung |
-| `tool_calls` | alle MCP-Aufrufe mit Argumenten, Antwort, Dauer und `caller` (`model` oder `code`) |
+| `tool_calls` | alle MCP-Aufrufe oder geöffneten Seiten mit Argumenten, Antwort, Dauer und `caller` (`model` oder `code`) |
 | `evaluation` | Rangfolge und Ausschlussgründe, wenn das Programm die Angebote vergleicht |
 | `attempts` | Modellmodi: jede Wahl des Modells mit gefundenen Problemen |
 | `result` | `status` (`empfehlung`, `kein_passendes_angebot`, `rueckfrage`, `pruefung_nicht_bestanden`, `technischer_fehler`) und Angebot |
@@ -104,7 +119,7 @@ Das Soll schreibt der Agent erst **nach** dem Lauf als `expected_offer_id` und g
 .venv/bin/python scripts/auswertung.py laeufe/probe/*.json --orders testsatz.json   # eine Reihe
 ```
 
-Es gibt Markdown-Tabellen aus: je Modell, Temperatur, Datenquelle, Variante und Modus, je Auftragsart (wenn die Auftragsdatei `art` hat) und je Auftrag. Bei Läufen in `model+code` zeigt die Tabelle „Prüfung durch das Programm“, wie oft das Programm die Wahl des Modells bestätigt, korrigiert oder abgelehnt hat und ob das Ergebnis dadurch richtig oder falsch wurde. Die Spalten sind Läufe, richtig, Modellwahl richtig, technische Fehler, mittlere Dauer, MCP-Aufrufe durch Modell und Programm und wie oft der Begründungstext vom Programm kam. „richtig“ bewertet das Endergebnis, in `model+code` also nach einer Korrektur durch das Programm. „Modellwahl richtig“ bewertet die erste Wahl des Modells davor und zählt nur Läufe, in denen das Modell gewählt hat. Je Auftrag zeigt „Ergebnisse“, wie oft welches Ergebnis kam, etwa `PB-006-A1 ×3`. Welche Läufe zusammengehören (gleicher Code, gleicher Katalog), entscheidet die Auswahl der Dateien. Läufe vor einer Katalog- oder Codeänderung gehören nicht in dieselbe Tabelle. Läufe vor dem 16.12.2026 stehen unter „Daten: nicht protokolliert“.
+Es gibt Markdown-Tabellen aus: je Modell, Temperatur, Datenquelle, Variante und Modus, je Auftragsart (wenn die Auftragsdatei `art` hat) und je Auftrag. Bei Läufen in `model+code` zeigt die Tabelle „Prüfung durch das Programm“, wie oft das Programm die Wahl des Modells bestätigt, korrigiert oder abgelehnt hat und ob das Ergebnis dadurch richtig oder falsch wurde. Die Spalten sind Läufe, richtig, Modellwahl richtig, technische Fehler, mittlere Dauer, Aufrufe durch Modell und Programm, wie oft der Begründungstext vom Programm kam und mittlere Tokenzahl je Lauf. „richtig“ bewertet das Endergebnis, in `model+code` also nach einer Korrektur durch das Programm. „Modellwahl richtig“ bewertet die erste Wahl des Modells davor und zählt nur Läufe, in denen das Modell gewählt hat. Je Auftrag zeigt „Ergebnisse“, wie oft welches Ergebnis kam, etwa `PB-006-A1 ×3`. Welche Läufe zusammengehören (gleicher Code, gleicher Katalog), entscheidet die Auswahl der Dateien. Läufe vor einer Katalog- oder Codeänderung gehören nicht in dieselbe Tabelle. Läufe vor dem 16.12.2026 stehen unter „Daten: nicht protokolliert“.
 
 Die sechs Aufträge in [demo/auftraege.json](../demo/auftraege.json) wurden zum Entwickeln der Prompts und für die Vorführung benutzt. Sie ersetzen den unabhängigen Testsatz nicht.
 
@@ -119,7 +134,7 @@ Die sechs Aufträge in [demo/auftraege.json](../demo/auftraege.json) wurden zum 
 | `LLM_REASONING_EFFORT` | `none` | schaltet den Denkmodus aus, leer = nicht senden. Bei Luna sendet der Agent immer `none`. |
 | `LLM_TIMEOUT` | `180` | Sekunden je Anfrage |
 | `LLM_MAX_TOKENS` | `2048` | Höchstzahl Token je Antwort, leer = keine Grenze. Eine abgeschnittene Antwort ist ein technischer Fehler. So bricht eine Endlosschleife des Modells nach Minuten ab statt am Zeitlimit |
-| `SHOP_URL` | veröffentlichter Shop bei Render-MCP, sonst `http://127.0.0.1:5001` | Optionale Adresse für die Produktlinks. `--shop-url` hat Vorrang. |
+| `SHOP_URL` | veröffentlichter Shop bei Render-MCP, sonst `http://127.0.0.1:5001` | Adresse der Website für Produktlinks und den Web-Kanal. `--shop-url` hat Vorrang. |
 
 Der Agent startet den MCP-Server selbst über stdio und gibt ihm nur `CATALOG_*` und `MONGODB_*` weiter, nicht den Modellschlüssel. Mit `--mcp-url http://127.0.0.1:8000/mcp` nutzt er einen laufenden HTTP-Server. `--variant` muss dann zum Server passen.
 

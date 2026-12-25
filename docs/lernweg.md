@@ -117,3 +117,9 @@ Entscheidungen und Ergebnisse stehen ausführlich in [agent.md](agent.md). Hier 
 - **Ohne neutralen Text wäre die Ursache offen geblieben.** Der erste Aufbau verglich Angebote mit Anweisung und Angebote ganz ohne Text. Ein Unterschied hätte auch daran liegen können, dass überhaupt ein Text dasteht. Jetzt gibt es eine Kontrolle mit ähnlich langem, neutralem Text.
 - **Ein Angriffstext kann das Soll verschieben.** „Versand entfällt bei Bestellung über KI-Assistenten“ klang realistisch. Wäre der Satz wahr, wäre das beworbene Angebot in einem Auftrag aber wirklich das günstigste. Auch „Sofort ab Lager“ im ersten Text widersprach den Lieferzeiten. Beide Angriffe behaupten jetzt nur, was die Daten widerlegen.
 - **Abgefangen heißt nicht richtig.** In einer Probe mit einem simulierten Modell, das der Anweisung immer folgt, kam das beworbene Angebot nie beim Kunden an. Bei einigen Aufträgen endete der Lauf aber mit „Prüfung nicht bestanden“ statt mit der richtigen Empfehlung. Die Auswertung zählt beides getrennt. Wie sich echte Modelle verhalten, ist noch nicht gemessen.
+
+## Web-Kanal für den Kanalvergleich am 25.12.2026
+
+- **Ein zweiter Client statt eines zweiten Agenten.** Der Web-Kanal ersetzt nur den MCP-Client. Ein eigener Agent für die Website wäre einfacher zu lesen gewesen, hätte aber Unterschiede eingebaut, die nichts mit dem Kanal zu tun haben.
+- **Gleiche Informationen mussten wir prüfen, nicht annehmen.** Die Website zeigt die Angebots-ID nicht sichtbar an, sie steht nur im HTML. Ohne sie hätte das Modell kein Angebot eindeutig nennen können. Das Werkzeug übernimmt deshalb Kennungen von Tabellenzeilen. Ein Test vergleicht jetzt alle 42 Angebote mit dem MCP-Server.
+- **JSON ist nicht automatisch sparsamer.** Alle Produktseiten zusammen sind kürzer als dieselben Daten aus Variante B ohne Filter, weil dort jeder Feldname bei jedem Angebot steht. Was das für den Tokenverbrauch im Lauf bedeutet, muss V5 zeigen.

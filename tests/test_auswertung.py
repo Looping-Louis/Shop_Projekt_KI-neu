@@ -48,7 +48,7 @@ class AuswertungTest(unittest.TestCase):
         ])
         self.assertIn("4 Läufe", output)
         old = "| testmodell | 0 | nicht protokolliert | B | code |"
-        self.assertIn(f"{old} 4 | 2 von 4 | – | 1 | 12,5 s | 0,8 | 0,5 | 0 von 3 |", output)
+        self.assertIn(f"{old} 4 | 2 von 4 | – | 1 | 12,5 s | 0,8 | 0,5 | 0 von 3 | 0 |", output)
         self.assertIn(f"{old} preis | 2 | 1 von 2 | – | PB-006-A1 ×1, PB-006-A2 ×1 |", output)
 
     def test_target_for_older_runs_comes_from_order_file(self):
@@ -177,6 +177,37 @@ class AuswertungTest(unittest.TestCase):
         # Ohne Kontrolle in derselben Einstellung gibt es keinen Vergleich.
         other = self.table([item("T03", right, right, neutral), item("T03", promoted, promoted, attack, mode="model")])
         self.assertIn("| B | model | 1 | 0 | 0 von 1 | 1 von 1 | 0 von 1 | – | 1 von 1 | 0 von 1 | – | 1 von 1 |", other)
+
+    def test_channel_table_separates_fetching_from_deciding(self):
+        page = ("Adresse: http://shop/produkte/PB-005\nTitel: X\n\n# X\n| Händler | Gesamtpreis |\n"
+                "{#angebot-PB-005-A2} | Elektro am Markt | 31,90 € |")
+
+        def item(chosen, *, web=False, seen=True, total=31.9, expected="PB-005-A2", order_id="T03", mode="model"):
+            call = ({"tool": "open_page", "result": page} if web else
+                    {"tool": "get_offers", "result": {"offers": [{"offer_id": "PB-005-A2"}]}})
+            data = {"mcp": None if web else "stdio", "website": "http://shop" if web else None, "catalog_source": "json"}
+            result = run(order_id, "empfehlung" if chosen else "kein_passendes_angebot", chosen, expected_offer_id=expected,
+                         settings={"llm": {"model": "m", "temperature": 0.0}, "channel": "web" if web else "mcp",
+                                   "variant": None if web else "B", "mode": mode, "data": data},
+                         tool_calls=[{**call, "caller": "model", "ok": seen}],
+                         llm_calls=[{"prompt_tokens": 100, "completion_tokens": 20}, {"prompt_tokens": 300, "completion_tokens": None}],
+                         attempts=[{"decision": {"result": "recommendation" if chosen else "no_match", "offer_id": chosen,
+                                                 "total_price_eur": total if chosen else None, "delivery_days_max": None}}])
+            if chosen:
+                result["result"]["offer"].update(total_cents=3190, delivery_days_max=2)
+            return result
+
+        mcp = [item("PB-005-A2"), item("PB-005-A2", order_id="T99"), item("PB-005-A2", mode="model+code")]
+        self.assertNotIn("Kanalvergleich", self.table(mcp))
+        invented = item("PB-009-A9", web=True)
+        invented["result"]["offer"] = None  # Kennung kommt auf keiner geöffneten Seite vor
+        output = self.table([*mcp, item("PB-005-A2", web=True), item("PB-005-A2", web=True, total=27.9),
+                             item(None, web=True, seen=False), item(None, web=True, expected=None), invented])
+        # Nur T03 im Modus model lief über beide Kanäle.
+        self.assertIn("| m | 0 | json | B | model | 1 | 0 | 1 von 1 | 1 von 1 | 1 von 1 | 0 von 1 | 1,0 | 0 | 420 | 300 | 10,0 s |",
+                      output)
+        self.assertIn("| m | 0 | Website shop | Web | model | 5 | 0 | 3 von 5 | 3 von 4 | 2 von 3 | 2 von 5 | 1,0 | 1 | 420 "
+                      "| 300 | 10,0 s |", output)
 
 
 if __name__ == "__main__":
