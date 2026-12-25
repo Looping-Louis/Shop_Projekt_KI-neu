@@ -155,6 +155,16 @@ Im Modus `model+code` wählte Qwen bei Fall 2a das schnelle Angebot für 26,90 �
 - **Zu sagen:** Der Agent ist derselbe, nur der Zugang zum Shop ist ein anderer. Welche Unterschiede sich zeigen, belegt erst V5, nicht der einzelne Lauf.
 - Im Modus `model` braucht Qwen laut Vorstudie 170 bis 240 s je Lauf. Live deshalb höchstens einen der beiden zeigen. Eine Aufzeichnung für den Web-Kanal entsteht erst mit den echten Läufen von V5.
 
+**Für die Frage „Versteht der Agent auch andere Formulierungen?“** derselbe Wunsch umgangssprachlich und auf Englisch (T03 aus V6):
+
+```sh
+.venv/bin/python agent.py "Ich will kabellos laden können, und zwar mit mindestens 15 Watt. Such mir das billigste Angebot raus, das in spätestens drei Werktagen da ist."
+.venv/bin/python agent.py "I want to charge wirelessly with at least 15 W. Find the cheapest offer with delivery within three working days."
+```
+
+- **Zu zeigen:** die erkannten Vorgaben. Richtig verstanden sind in beiden Fällen mindestens 15 W kabellos, höchstens 3 Werktage und ein niedriger Gesamtpreis. Beim englischen Auftrag steht zusätzlich ein Hinweis, dass die Lieferfrist nicht wörtlich im Auftrag steht, weil das Programm nur deutsche Zahlwörter kennt.
+- **Soll:** `PB-005-A2` in beiden Fällen. Mit echtem Modell noch nicht geprüft, vor der Vorführung einmal durchlaufen lassen.
+
 Alle sechs Aufträge stehen mit Soll und Auftragsart in [demo/auftraege.json](../demo/auftraege.json). Vorab einmal durchlaufen lassen, am 16.12. waren alle sechs im Soll:
 
 ```sh

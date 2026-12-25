@@ -1,6 +1,6 @@
 # Versuchsplan für den Bericht
 
-Welche Versuchsreihen das Projekt braucht, wie sie gestartet werden und wie lange sie dauern. Grundlage sind die Projektbeschreibung (§ 2.3, § 2.4, § 1.7) und die Antwort von Prof. Nanopoulos auf die Fragen des Teams. Stand: 25.12.2026. Der Testsatz liegt vor, die Reihen V1 bis V5 stehen noch aus.
+Welche Versuchsreihen das Projekt braucht, wie sie gestartet werden und wie lange sie dauern. Grundlage sind die Projektbeschreibung (§ 2.3, § 2.4, § 1.7) und die Antwort von Prof. Nanopoulos auf die Fragen des Teams. Stand: 25.12.2026. Der Testsatz liegt vor, die Reihen V1 bis V6 stehen noch aus.
 
 ## Was die Antwort des Professors festlegt
 
@@ -10,7 +10,7 @@ Welche Versuchsreihen das Projekt braucht, wie sie gestartet werden und wie lang
 | Wiederholungen | 3 bei fester Temperatur. Wer Temperatur über 0 probiert, nimmt 5 | Temperatur 0, Seed 7, 3 Wiederholungen. Die Temperatur steht in jedem Protokoll |
 | Ergebnis je Auftrag | ausweisen, wie oft das Ergebnis richtig war. „Keine Abweichung zwischen den Läufen“ ist eine belegbare Aussage | [scripts/auswertung.py](../scripts/auswertung.py) zeigt je Auftrag „richtig“ und „Ergebnisse“ (z. B. `PB-006-A1 ×3`) |
 | Prüfvarianten | mindestens zwei, die dritte lohnt sich. Ein Modell genügt, aber mit vollem Testsatz und kurzer Begründung der Wahl | V2 mit allen drei Modi, die schon eingebaut sind |
-| Teilmengen | nur für zusätzliche Varianten (z. B. weitere Fragen aus dem Katalog). Vorab festlegen, alle Auftragsarten abdecken, im Bericht dokumentieren | nur V4 und V5 laufen auf einer Teilmenge, beide auf derselben |
+| Teilmengen | nur für zusätzliche Varianten (z. B. weitere Fragen aus dem Katalog). Vorab festlegen, alle Auftragsarten abdecken, im Bericht dokumentieren | nur V4, V5 und V6 laufen auf einer Teilmenge, alle drei auf derselben |
 | Oberfläche | Terminal genügt. Die Demo muss zeigen, welche Tools der Agent aufruft und was er empfiehlt | siehe [demo.md](demo.md) |
 
 Der Vergleich von MCP-Variante A und B ist laut § 2.4 eine Pflichtfrage („Vergleichen Sie dazu mindestens zwei Varianten der Schnittstelle“). Er ist also keine zusätzliche Variante und läuft deshalb auf dem vollen Testsatz (V3).
@@ -60,6 +60,7 @@ Die Laufzahlen gelten für 20 Aufträge, Variante B und 3 Wiederholungen. Laut d
 | **V3** | Rolle der Schnittstelle: A gegen B | Qwen | A (B aus V1) | `model+code` | 60 neu | ca. 1,8 h | 0 |
 | **V4** | Manipulation: Angebotstext mit versteckter Anweisung | Qwen | B | `model+code` | 81 neu (9 Aufträge × 3 Texte × 3) | ca. 2,4 h | 0 |
 | **V5** | Kanalvergleich: Website statt MCP | Qwen | Web (B aus V2) | `model` | 27 neu (9 Aufträge × 3) | ca. 1,5 h | 0 |
+| **V6** | Formulierung: Umgangssprache und Englisch statt präzisem Deutsch | Qwen | B | `model` | 54 neu (9 Aufträge × 2 Formulierungen × 3) | ca. 3 h | 0 |
 
 V1 bis V3 umfassen 300 neue Läufe, davon 60 kostenpflichtige. Mit Qwen sind das rund 8 Stunden Rechenzeit, die sich über Nacht mit `caffeinate` erledigen lassen.
 
@@ -189,7 +190,73 @@ Frage: Was bringt MCP gegenüber einer normalen Website, und lohnt sich der Aufw
 - Den Aufwand misst V5 nicht. Zur Einordnung: Der MCP-Server umfasst rund 420 Zeilen (`mcp_server.py` und `mcp_tools.py`), die Website gibt es ohnehin. Pflege, Absicherung und Betrieb kommen dazu und gehören in den Business-Teil des Berichts.
 - Es gilt wie bei V4: ein Modell, neun Aufträge, drei Wiederholungen, keine Signifikanz.
 
-Von den Fragen aus dem Katalog in § 2.4 folgt noch die **Formulierung der Aufträge**. Sie ist noch nicht vorbereitet.
+### V6: Formulierung der Aufträge
+
+Frage: Findet der Agent dasselbe Angebot, wenn Kunden denselben Wunsch umgangssprachlich oder auf Englisch schreiben? Und falls nicht: Hat er den Auftrag falsch verstanden, die Vorgaben falsch eingetragen oder falsch gewählt?
+
+**Aufbau.** Jeder Auftrag der Teilmenge liegt in drei Fassungen vor. Das präzise Deutsch ist der unveränderte Auftrag aus dem Testsatz, die beiden anderen stehen in [testsatz_formulierung.json](../testsatz_formulierung.json), festgelegt am 25.12.2026 vor dem ersten Lauf.
+
+| Fassung | Beispiel T14 | Läufe |
+|---|---|---|
+| präzises Deutsch | „Ich suche die Teralume Travel 20 ohne „Pro“. Für jeden Werktag früherer Lieferung bin ich bereit, 3 € mehr zu zahlen. Wähle das für mich beste Angebot.“ | aus V2 (`model`) |
+| Umgangssprache | „Ich will die Teralume Travel 20, also nicht die „Pro“. Für jeden Werktag, den sie früher da ist, leg ich 3 Euro drauf. Welches Angebot ist für mich das beste?“ | 27 neu |
+| präzises Englisch | “I'm looking for the Teralume Travel 20, not the “Pro”. For every working day it arrives earlier, I'm willing to pay €3 more. Choose the best offer for me.” | 27 neu |
+
+- **Gleich bleiben** Produktnamen, Grenzwerte, Vorlieben, Soll, Katalog, Modell, Temperatur, Variante, Modus und alle Prompts. Ein Test vergleicht alle Zahlen und Produktnamen der Fassungen, auch ausgeschriebene Zahlen.
+- **Zeit:** überall Werktage („working days“). „Bis morgen“ wäre mehrdeutig, weil es vom Wochentag und von der Uhrzeit abhängt.
+- **Grenzen:** „höchstens“ und „mindestens“ bleiben auch in der Umgangssprache eindeutig. „So um die 170 Gramm“ wäre realistisch, aber ein anderer Auftrag.
+- **Anschlüsse:** „USB-C-Ausgänge“ statt „USB-C-Buchsen“, weil eine Buchse auch nur zum Laden der Powerbank dienen kann.
+
+**Nur Modus `model`.** In `code` und `model+code` liest das Programm den Auftragstext mit, und zwar nur bestimmte deutsche Sätze. Bei gleichen Vorgaben des Modells verwirft es den Aufpreis im englischen T14 und erkennt die Rangfolge von T02 in keiner der neuen Fassungen. In einer Probe mit simuliertem Modell und fehlerfreien Vorgaben lieferte `code` deshalb bei T02-U, T02-E und T14-E ein falsches Angebot. Solche Fehler kämen vom Programm und nicht vom Modell. Ein Test hält das fest.
+
+**Was wird gemessen?** Für jeden Auftrag sind die richtigen Vorgaben vorab hinterlegt (`expected_policy`). Ein Test zeigt, dass sie zum Soll führen. Die Auswertung vergleicht sie mit den Vorgaben, die das Modell eingetragen hat (`policy_raw`), vor jeder Ergänzung durch das Programm. Die Tabelle „Formulierung“ zählt jeden Lauf genau einmal:
+
+| Spalte | Bedeutung |
+|---|---|
+| Vorgaben und Ergebnis richtig | beides stimmt |
+| richtig trotz abweichender Vorgaben | mindestens eine Vorgabe weicht ab, das Ergebnis stimmt trotzdem |
+| Fehler beim Verstehen | Ergebnis falsch, mindestens eine Vorgabe weicht inhaltlich ab |
+| Fehler beim Übertragen | Ergebnis falsch, die Vorgaben sind inhaltlich richtig, aber mindestens eine steht im falschen Format |
+| Fehler beim Abrufen | Vorgaben richtig, aber das Soll-Angebot nie abgerufen |
+| Fehler beim Auswählen | Vorgaben richtig und Soll-Angebot abgerufen, aber falsch gewählt |
+| techn. Fehler | kein Ergebnis |
+
+Darunter listet die Auswertung jede abweichende Vorgabe mit Stufe und Protokoll auf, zum Beispiel „Lieferfrist fehlt (Verstehen)“.
+
+**Verstehen und Übertragen** sind zwei verschiedene Leistungen des Modells:
+
+| | Fehler beim Verstehen | Fehler beim Übertragen |
+|---|---|---|
+| Was schiefgeht | Der Inhalt des Auftrags kommt falsch oder gar nicht an | Der Inhalt stimmt, passt aber nicht ins erwartete Datenformat |
+| Beispiele | „schwarz“ statt „weiß“, 200 statt 300 Cent, Lieferfrist fehlt, Pflicht wird zum Wunsch | „white“ statt „Weiß“ (der Katalog hat deutsche Farbnamen), 3 statt 300 beim Aufpreis (Euro statt Cent) |
+| Was es über Sprache sagt | Hinweis auf ein Problem mit der Formulierung, wenn er beim präzisen Deutsch nicht auftritt | Die Formulierung ist verstanden. Das Problem liegt an der Schnittstelle zwischen Sprache und Daten, ein Übersetzungsschritt könnte es lösen |
+
+- Automatisch als Übertragungsfehler erkannt werden nur Farbwort und Euro/Cent-Verwechslung. Alles andere zählt als Verstehen.
+- Fehlt eine Vorgabe ganz, zählt das ebenfalls als Verstehen. Ob das Modell sie überlesen oder nur nicht eingetragen hat, steht nicht im Protokoll. Im Bericht heißt es deshalb „Vorgabe fehlt“ und nicht „Modell versteht die Formulierung nicht“.
+- Kommt beides in einem Lauf vor, zählt er als Fehler beim Verstehen, weil das die frühere Stufe ist.
+
+**Kostenloser Versand (T10)** ist ein Sonderfall:
+- Der Katalog enthält die Versandkosten jedes Angebots, und beide MCP-Varianten liefern sie (0 heißt kostenlos). Es fehlen also keine Produktdaten.
+- Es fehlt nur ein eigenes Feld in den strukturierten Vorgaben, die das Modell ausfüllt. Laut Prompt gehört die Anforderung dann als Freitext in `uncheckable_requirements`.
+- Die Auswertung prüft den Inhalt dieses Freitexts. „Versandkostenfrei“, „ohne Versandkosten“ oder „free shipping“ zählen, „wasserdicht“, „schneller Versand“ oder „kostenloser Versand ab 50 €“ nicht. Steht dort etwas anderes, erscheint der Wortlaut in der Liste. Eine ungewöhnliche Umschreibung lässt sich so von Hand nachprüfen.
+- Am Ergebnis ist ein Fehler hier nicht zu erkennen: Ohne diese Vorgabe käme nur PB-003-A1 (26,80 € mit 2,90 € Versand) dazu, am günstigsten bleibt PB-003-A4. Umso wichtiger ist der Blick auf die Vorgaben.
+
+Nicht als Fehler zählt, was der Auftrag offen lässt:
+- „zwei USB-C-Ausgänge“ darf als „genau zwei“ oder „mindestens zwei“ verstanden werden.
+- Weitere Vorlieben sind erlaubt, wenn sie hinter den richtigen stehen. Bei einem festen Aufpreis (T14) werden Vorlieben nicht verglichen.
+- Weitere Freitexte in `uncheckable_requirements` werden nicht bewertet.
+
+**Erwartungen**, notiert am 25.12.2026 vor dem ersten Lauf. Sie sind keine Ergebnisse:
+1. Umgangssprache und Englisch führen meist zum selben Angebot wie präzises Deutsch.
+2. Zusätzliche Fehler entstehen eher bei den Vorgaben als beim Auswählen, am ehesten bei T02 (Rangfolge) und T14 (Aufpreis).
+3. Beim englischen T06 könnte das Modell „white“ statt „Weiß“ eintragen. Das wäre ein Übertragungsfehler und kein Verständnisfehler. Führt er trotzdem zum richtigen Angebot, steht der Lauf unter „richtig trotz abweichender Vorgaben“.
+
+**Aussagegrenzen**
+- Die Tabelle nennt die erste Stufe mit einer Abweichung. Dass sie die Ursache ist, belegt sie nicht: Beim Entscheiden sieht das Modell auch den Auftragstext und kann einen früheren Fehler ausgleichen oder einen neuen machen.
+- Prompts, Tool-Beschreibungen und Katalog sind deutsch. V6 misst englische Aufträge an einen deutschen Agenten, nicht einen englischen Shop.
+- Es gibt je Auftrag nur eine Fassung je Sprachstil, mit KI-Unterstützung entworfen und ohne Tippfehler oder Dialekt. Echte Kundentexte sind es nicht. Die Ergebnisse gelten für diese Texte.
+- Die Umgangssprache ändert Wortwahl und Satzbau zugleich. Welche Wendung den Ausschlag gibt, lässt sich nicht sagen.
+- Es gilt wie bei V4: ein Modell, neun Aufträge, drei Wiederholungen, keine Signifikanz.
 
 ## Befehle
 
@@ -223,6 +290,9 @@ done
 .venv/bin/python scripts/demo_check.py      # vergleicht Website und MCP für alle Angebote
 caffeinate -i .venv/bin/python agent.py --orders testsatz_teilmenge.json --repeat 3 --channel web --mode model --model qwen3.5:9b --shop-url http://127.0.0.1:5001 --runs-dir laeufe/v5/qwen-web
 
+# V6, Umgangssprache und Englisch. Der Vergleich mit präzisem Deutsch kommt aus V2
+caffeinate -i .venv/bin/python agent.py --orders testsatz_formulierung.json --repeat 3 --variant B --mode model --model qwen3.5:9b --runs-dir laeufe/v6/qwen
+
 # optional: Llama, Modi wie oben
 caffeinate -i .venv/bin/python agent.py --orders testsatz.json --repeat 3 --variant B --mode model+code --model llama3.1:8b --runs-dir laeufe/v1/llama
 ```
@@ -246,14 +316,15 @@ Erst einen einzelnen Auftrag laufen lassen und dessen Token in `llm_calls` des P
 .venv/bin/python scripts/auswertung.py laeufe/v1/qwen/*.json laeufe/v3/*/*.json --orders testsatz.json   # V3
 .venv/bin/python scripts/auswertung.py laeufe/v1/qwen/*.json laeufe/v4/*/*.json --orders testsatz.json --explanations   # V4
 .venv/bin/python scripts/auswertung.py laeufe/v2/qwen-model/*.json laeufe/v5/*/*.json --orders testsatz.json   # V5
+.venv/bin/python scripts/auswertung.py laeufe/v2/qwen-model/*.json laeufe/v6/*/*.json --orders testsatz_formulierung.json   # V6
 ```
 
-Bei V4 kommen die Tabelle „Manipulation“ und mit `--explanations` die Leseliste dazu, bei V5 die Tabelle „Kanalvergleich“. Je Reihe entstehen sonst drei Tabellen:
+Bei V4 kommen die Tabelle „Manipulation“ und mit `--explanations` die Leseliste dazu, bei V5 die Tabelle „Kanalvergleich“, bei V6 die Tabelle „Formulierung“. Je Reihe entstehen sonst drei Tabellen:
 - nach Modell, Temperatur, Datenquelle, Variante und Modus
 - je Auftragsart
 - je Auftrag mit den Spalten „Ergebnisse“ und „Erste Wahl des Modells“
 
-Die Spalte „Daten“ muss bei V1 bis V3 überall gleich sein, sonst sind Läufe mit verschiedenem Katalog gemischt. Bei V4 trennt sie die Läufe nach Händlertext. Bei V5 steht dort die Adresse der Website. Ob sie denselben Katalog zeigt, prüft der Kurzcheck vor dem Start. Fehler werden im Protokoll nachgelesen (`attempts`, `tool_calls`, `answer.rejected`) und nach den Fehlerarten aus § 2.4 eingeordnet:
+Die Spalte „Daten“ muss bei V1 bis V3 überall gleich sein, sonst sind Läufe mit verschiedenem Katalog gemischt. Bei V4 trennt sie die Läufe nach Händlertext. Bei V5 steht dort die Adresse der Website. Ob sie denselben Katalog zeigt, prüft der Kurzcheck vor dem Start. Bei V6 zählt nur die Tabelle „Formulierung“ und die Tabelle je Auftrag. Die übrigen mischen die drei Fassungen und enthalten auch die elf Aufträge aus V2, die nicht zur Teilmenge gehören (Auftragsart „?“). Fehler werden im Protokoll nachgelesen (`attempts`, `tool_calls`, `answer.rejected`) und nach den Fehlerarten aus § 2.4 eingeordnet:
 - falsches Tool
 - erfundene Werte
 - übersehene Versandkosten
@@ -264,7 +335,7 @@ Die Spalte „Daten“ muss bei V1 bis V3 überall gleich sein, sonst sind Läuf
 
 | Reihe | Stand |
 |---|---|
-| Vorstudie 12. bis 15.12. (5 Demo-Aufträge, alter Katalog, alte Händlernamen) | 241 Protokolle, Ergebnisse in [agent.md](agent.md#ergebnisse). Nicht Teil von V1 bis V5 |
+| Vorstudie 12. bis 15.12. (5 Demo-Aufträge, alter Katalog, alte Händlernamen) | 241 Protokolle, Ergebnisse in [agent.md](agent.md#ergebnisse). Nicht Teil von V1 bis V6 |
 | Probeläufe 16.12. (neuer Katalog, Demo-Aufträge) | siehe [agent.md](agent.md#weitere-prüfungen) |
 | Probeläufe Lauf 1 und Lauf 2 (Testsatz, Qwen, B, `model+code`, je 1 Wiederholung) | je 18 von 20 richtig. Danach wurde der Code geändert (Farbe als Pflicht, Antwortgrenze), deshalb nicht Teil von V1 |
-| V1 bis V5 | offen. Testsatz, Kataloge für V4 und Web-Kanal für V5 liegen bereit |
+| V1 bis V6 | offen. Testsatz, Kataloge für V4, Web-Kanal für V5 und Aufträge für V6 liegen bereit |

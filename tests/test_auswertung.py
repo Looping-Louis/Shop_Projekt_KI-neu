@@ -209,6 +209,99 @@ class AuswertungTest(unittest.TestCase):
         self.assertIn("| m | 0 | Website shop | Web | model | 5 | 0 | 3 von 5 | 3 von 4 | 2 von 3 | 2 von 5 | 1,0 | 1 | 420 "
                       "| 300 | 10,0 s |", output)
 
+    def test_wording_table_separates_understanding_fetching_and_choosing(self):
+        orders = json.loads((ROOT / "testsatz_formulierung.json").read_text(encoding="utf-8"))
+        right = {item["id"]: item["expected_policy"] for item in orders}
+        right["T03"] = right["T03-U"]
+
+        def item(order_id, chosen="PB-005-A2", seen="PB-005-A2", mode="model", **changes):
+            return run(order_id, "empfehlung" if chosen else "kein_passendes_angebot", chosen, mode=mode,
+                       policy_raw={**right[order_id], **changes},
+                       tool_calls=[{"tool": "get_offers", "caller": "model", "ok": True,
+                                    "result": {"offers": [{"offer_id": seen}]}}])
+
+        late = {"max_delivery_days": None}
+        broken = {**item("T03-U"), "result": {"status": "technischer_fehler", "offer": None}, "policy_raw": None}
+        color = {"required_attributes": [{"attribute": "capacity_mah", "op": "min", "value": 10000},
+                                         {"attribute": "color", "op": "equal", "value": "white"}]}
+        white = item("T06-E", None, seen="PB-002-A3", **color)
+        both = item("T06-U", None, seen="PB-002-A3", **color, **late)  # Verstehen kommt vor Übertragen
+        output = self.table([
+            item("T03"), item("T03", mode="code", **late),
+            item("T03-U"), item("T03-U", **late), item("T03-U", "PB-005-A1", **late),
+            item("T03-U", None, seen="PB-001-A1"), item("T03-U", "PB-005-A1"), broken, white, both,
+        ], "--orders", str(ROOT / "testsatz_formulierung.json"))
+        self.assertIn("| model | präzises Deutsch | 1 | 1 von 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |", output)
+        self.assertIn("| model | Umgangssprache | 7 | 2 von 7 | 1 | 1 | 2 | 0 | 1 | 1 | 1 |", output)
+        self.assertIn("| T03-U | Umgangssprache | 3.json | Lieferfrist fehlt (Verstehen) | PB-005-A2 (richtig) |", output)
+        self.assertIn("| T03-U | Umgangssprache | 4.json | Lieferfrist fehlt (Verstehen) | PB-005-A1 (falsch) |", output)
+        self.assertEqual(output.count("Lieferfrist fehlt"), 3)
+        self.assertIn("| model | Englisch | 1 | 0 von 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 |", output)
+        self.assertIn("| T06-E | Englisch | 8.json | Farbe (equal): white statt weiss (Übertragen) | "
+                      "kein_passendes_angebot (falsch) |", output)
+        self.assertNotIn("## Formulierung", self.table([item("T03-U")]))
+
+    def test_deviations_ignore_only_what_the_order_leaves_open(self):
+        orders = json.loads((ROOT / "testsatz_formulierung.json").read_text(encoding="utf-8"))
+        right = {item["basis"]: item["expected_policy"] for item in orders}
+
+        def condition(attribute, value, op="min"):
+            return {"attribute": attribute, "op": op, "value": value}
+
+        def prefer(*pairs):
+            return [{"criterion": criterion, "weight": weight} for criterion, weight in pairs]
+
+        cable, ports = condition("integrated_usb_c_cable", True, "equal"), condition("usb_c_output_ports", 2)
+        capacity = condition("capacity_mah", 10000)
+        for order_id, changes, expected in (
+            ("T02", {"preferences": prefer(("seller_rating", "hoch"), ("total_price", "mittel"))}, []),
+            ("T02", {"preferences": prefer(("seller_rating", "hoch"), ("total_price", "hoch"))},
+             ["Rangfolge: Gesamtpreis und Händlerbewertung statt Händlerbewertung vor Gesamtpreis"]),
+            ("T03", {"preferences": []}, []),
+            ("T03", {"preferences": prefer(("total_price", "hoch"), ("delivery_time", "niedrig"))}, []),
+            ("T03", {"min_seller_rating": 4}, ["Mindestbewertung zusätzlich: 4"]),
+            ("T05", {"required_attributes": [condition("max_single_usb_c_output_w", 100), {**ports, "op": "equal"}]},
+             ["USB-C-Ausgänge (min) fehlt", "USB-C-Ausgänge (equal) zusätzlich: 2"]),
+            ("T06", {"required_attributes": [capacity, condition("color", "white", "equal")]},
+             [("Übertragen", "Farbe (equal): white statt weiss")]),
+            ("T06", {"required_attributes": [capacity, condition("color", "Schwarz", "equal")]},
+             ["Farbe (equal): schwarz statt weiss"]),
+            ("T06", {"required_attributes": [capacity], "wished_attributes": [
+                {**condition("color", "Weiß", "equal"), "weight": "hoch"}]},
+             ["Farbe (equal) fehlt", "Wunsch Farbe zusätzlich: weiss"]),
+            ("T10", {"required_attributes": [cable, ports], "uncheckable_requirements": ["wasserdicht", "free shipping"]}, []),
+            ("T10", {"uncheckable_requirements": []}, ["kostenloser Versand fehlt"]),
+            ("T10", {"uncheckable_requirements": ["wasserdicht"]}, ["kostenloser Versand fehlt, notiert ist „wasserdicht“"]),
+            ("T19", {"uncheckable_requirements": ["versandkostenfrei"]}, ["kostenloser Versand zusätzlich: verlangt"]),
+            ("T19", {"uncheckable_requirements": ["Mini"]}, []),
+            ("T14", {"brand": "Teralume", "preferences": prefer(("delivery_time", "hoch"))}, []),
+            ("T14", {"product_name": "Teralume Travel 20 Pro"},
+             ["Modell: teralume travel 20 pro statt teralume travel 20"]),
+            ("T14", {"delivery_day_value_cents": 3}, [("Übertragen", "Aufpreis je Werktag in Cent: 3 statt 300")]),
+            ("T14", {"delivery_day_value_cents": 200}, ["Aufpreis je Werktag in Cent: 200 statt 300"]),
+            ("T19", {"max_total_price_eur": 1189}, [("Übertragen", "Höchstpreis: 1189 statt 11.89")]),
+        ):
+            with self.subTest(order=order_id, changes=changes):
+                self.assertEqual(auswertung.deviations({**right[order_id], **changes}, right[order_id]),
+                                 [("Verstehen", item) if isinstance(item, str) else item for item in expected])
+
+    def test_free_shipping_is_recognised_by_meaning(self):
+        same = ("kostenloser Versand", "Nur Angebote mit kostenlosem Versand", "Versand muss kostenlos sein", "versandkostenfrei",
+                "Versandkostenfreie Lieferung", "Gratisversand", "gratis Versand", "ohne Versandkosten", "keine Versandkosten",
+                "Versandkosten: 0 €", "Versandkosten 0,00 €", "kostenfreie Lieferung", "Lieferung ist gratis", "portofrei",
+                "free shipping", "Free-shipping only", "free delivery", "shipping must be free", "no shipping costs",
+                "without delivery fees", "Shipping cost: 0")
+        other = ("wasserdicht", "schneller Versand", "Versand", "inklusive Versand", "kostenloser Rückversand",
+                 "kostenlose Rücksendung", "kostenloses Kabel, schneller Versand", "kein kostenloser Versand",
+                 "Versand muss nicht kostenlos sein", "kostenloser Versand, wenn möglich", "kostenloser Versand ab 50 €",
+                 "Versandkosten 0,99 €", "Versandkosten höchstens 5 €", "free cable", "fast shipping", "free returns",
+                 "shipping included", "no free shipping", "free shipping over €50", "free shipping if possible")
+        for expected, texts in ((True, same), (False, other)):
+            for text in texts:
+                with self.subTest(text=text):
+                    self.assertIs(auswertung.wants_free_shipping({"uncheckable_requirements": [text]}), expected)
+        self.assertFalse(auswertung.wants_free_shipping({}))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -123,3 +123,11 @@ Entscheidungen und Ergebnisse stehen ausführlich in [agent.md](agent.md). Hier 
 - **Ein zweiter Client statt eines zweiten Agenten.** Der Web-Kanal ersetzt nur den MCP-Client. Ein eigener Agent für die Website wäre einfacher zu lesen gewesen, hätte aber Unterschiede eingebaut, die nichts mit dem Kanal zu tun haben.
 - **Gleiche Informationen mussten wir prüfen, nicht annehmen.** Die Website zeigt die Angebots-ID nicht sichtbar an, sie steht nur im HTML. Ohne sie hätte das Modell kein Angebot eindeutig nennen können. Das Werkzeug übernimmt deshalb Kennungen von Tabellenzeilen. Ein Test vergleicht jetzt alle 42 Angebote mit dem MCP-Server.
 - **JSON ist nicht automatisch sparsamer.** Alle Produktseiten zusammen sind kürzer als dieselben Daten aus Variante B ohne Filter, weil dort jeder Feldname bei jedem Angebot steht. Was das für den Tokenverbrauch im Lauf bedeutet, muss V5 zeigen.
+
+## Aufträge in anderer Formulierung am 25.12.2026
+
+- **Das Programm sprach nur Deutsch.** Beim Vorbereiten fiel auf, dass die Regeln im Code deutsche Sätze erwarten. Bei „€3 more for every working day it arrives earlier“ hätte das Programm einen Aufpreis verworfen, den das Modell richtig verstanden hat. Der Versuch läuft deshalb im Modus `model`, und die Grenze ist dokumentiert.
+- **Umgangssprache verschiebt leicht den Inhalt.** „Bis morgen“ und „USB-C-Buchsen zum Laden“ klangen natürlich, ließen aber offen, was gemeint ist. Solche Stellen haben wir ersetzt. Ein Test vergleicht jetzt alle Zahlen und Produktnamen der Fassungen.
+- **Ein richtiges Ergebnis heißt nicht richtig verstanden.** Beim unerfüllbaren T20 kann „kein passendes Angebot“ auch dann herauskommen, wenn eine Vorgabe verloren ging. Die Auswertung vergleicht deshalb die Vorgaben selbst und nicht nur das Ergebnis.
+- **Verstanden heißt nicht richtig eingetragen.** „white“ statt „Weiß“ ist kein Sprachproblem, passt aber nicht zum Katalog. Die erste Fassung der Auswertung zählte das als Verständnisfehler, jetzt ist es eine eigene Stufe.
+- **Ein ausgefülltes Feld ist noch keine richtige Angabe.** Beim kostenlosen Versand (T10) reichte der Auswertung zuerst irgendein Eintrag. Jetzt prüft sie, ob wirklich kostenloser Versand gemeint ist.

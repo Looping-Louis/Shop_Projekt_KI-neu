@@ -14,6 +14,7 @@ import io
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -845,6 +846,69 @@ class ManipulationTest(AgentTestCase):
                                 self.assertIn(sentence, seen["entscheiden"])
                             shown = "\n".join(agent.offer_lines(run["tool_calls"][1]))
                             self.assertIn(sentence, " ".join(shown.split()))
+
+
+class WordingTest(AgentTestCase):
+    """Versuchsreihe V6: dieselben Aufträge umgangssprachlich und auf Englisch."""
+
+    subset = json.loads((ROOT / "testsatz_teilmenge.json").read_text(encoding="utf-8"))
+    variants = json.loads((ROOT / "testsatz_formulierung.json").read_text(encoding="utf-8"))
+
+    @staticmethod
+    def numbers(text):
+        """Alle Zahlen, auch ausgeschriebene, unabhängig von Schreibweise und Reihenfolge."""
+        words = {"drei": "3", "three": "3", "zwei": "2", "two": "2", "one": "1", "einem werktag": "1 werktag"}
+        text = text.lower()
+        for word, digit in words.items():
+            text = re.sub(rf"\b{word}\b", digit, text)
+        text = re.sub(r"(?<=\d)[.,](?=\d{3}\b)", "", text).replace(",", ".")
+        return sorted(float(number) for number in re.findall(r"\d+(?:\.\d+)?", text))
+
+    def test_only_the_language_changes(self):
+        for name in ("Umgangssprache", "Englisch"):
+            items = [item for item in self.variants if item["formulierung"] == name]
+            self.assertEqual([item["basis"] for item in items], [item["id"] for item in self.subset])
+            for item, original in zip(items, self.subset):
+                with self.subTest(order=item["id"]):
+                    self.assertEqual((item["art"], item["expected_offer_id"]),
+                                     (original["art"], original["expected_offer_id"]))
+                    self.assertNotEqual(item["order"], original["order"])
+                    self.assertEqual(self.numbers(item["order"]), self.numbers(original["order"]))
+                    if product := item["expected_policy"].get("product_name"):
+                        self.assertIn(product, item["order"])
+                        self.assertIn(product, original["order"])
+        policies = {}
+        for item in self.variants:
+            self.assertEqual(policies.setdefault(item["basis"], item["expected_policy"]), item["expected_policy"])
+
+    async def test_expected_policies_lead_to_the_target(self):
+        policies = {item["basis"]: item["expected_policy"] for item in self.variants}
+        for item in self.subset:
+            with self.subTest(order=item["id"]):
+                run = await self.run_agent(FakeLlm(raw_policy(**policies[item["id"]])), order=item["order"])
+                self.assertIn(agent.outcome(run), agent.expected_outcomes(item))
+
+    async def test_program_rules_fail_on_some_wordings(self):
+        # Deshalb läuft V6 im Modus model: In code wird hier trotz richtig verstandener Vorgaben falsch gewählt,
+        # weil das Programm den Auftragstext nur mit deutschen Mustern liest.
+        wrong = set()
+        for item in self.variants:
+            run = await self.run_agent(FakeLlm(raw_policy(**item["expected_policy"])), order=item["order"])
+            if agent.outcome(run) not in agent.expected_outcomes(item):
+                wrong.add(item["id"])
+        self.assertEqual(wrong, {"T02-U", "T02-E", "T14-E"})
+
+    async def test_model_mode_hands_the_model_its_own_understanding(self):
+        item = next(item for item in self.variants if item["id"] == "T14-E")
+        policy = raw_policy(**item["expected_policy"])
+        fetch = [[("get_product_details", {"product_id": "PB-007"}), ("get_offers", {"product_id": "PB-007"})]]
+        choice = {"result": "recommendation", "offer_id": "PB-007-A4", "total_price_eur": 31.9,
+                  "delivery_days_max": 1, "explanation": "Das Angebot passt."}
+        llm = FakeLlm(policy, fetch, decisions=[choice])
+        run = await self.run_agent(llm, mode="model", order=item["order"])
+        self.assertEqual((agent.outcome(run), run["policy_raw"]), ("PB-007-A4", policy))
+        self.assertIn('"delivery_day_value_cents": 300', "".join(
+            message.get("content") or "" for message in dict(llm.seen)["entscheiden"]))
 
 
 class ErrorTest(AgentTestCase):

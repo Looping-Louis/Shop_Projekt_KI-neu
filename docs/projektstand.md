@@ -107,6 +107,7 @@ Anlass war die Formulierung „Gemeinsamer Katalogzugriff für Website und MCP-S
 | Mindestens zwei MCP-Varianten | **offen**, geplant als V3 (A gegen B, voller Testsatz) | [versuchsplan.md](versuchsplan.md#versuchsreihen) |
 | Mindestens eine weitere Forschungsfrage | vorbereitet: Manipulation (V4) mit offener und getarnter Anweisung, neutraler Kontrolle, Teilmenge und Auswertung. Mit simuliertem Modell getestet, Läufe **offen** | [versuchsplan.md](versuchsplan.md#v4-manipulation) |
 | Zweite weitere Forschungsfrage | vorbereitet: Kanalvergleich (V5), Website gegen MCP. Mit simuliertem Modell getestet, Läufe **offen** | [versuchsplan.md](versuchsplan.md#v5-kanalvergleich) |
+| Dritte weitere Forschungsfrage | vorbereitet: Formulierung der Aufträge (V6), Umgangssprache und Englisch gegen präzises Deutsch, Auswertung trennt Verstehen, Übertragen ins Datenformat, Abrufen und Auswählen. Mit simuliertem Modell getestet, Läufe **offen** | [versuchsplan.md](versuchsplan.md#v6-formulierung-der-aufträge) |
 
 ### Person 6: Auswertung, Business-Bezug, Bericht
 
@@ -141,8 +142,8 @@ Anlass war die Formulierung „Gemeinsamer Katalogzugriff für Website und MCP-S
 
 1. **Code pushen** (Person 1 bis 3): Atlas ist seit dem 16.12. aktuell und geprüft. Erst mit dem Push hat der Render-MCP den Bewertungsfilter. Danach den Kurzcheck gegen Render wiederholen ([README](../README.md#demokatalog-nach-atlas-übernehmen)). Wer Atlas künftig ändert, ändert auch die Demodatei, sonst weichen Versuche und Render voneinander ab.
 2. **Testsatz** (Person 5): liegt seit Dezember in [testsatz.json](../testsatz.json) vor und bleibt ab dem ersten Lauf von V1 unverändert.
-3. **Forschungsfragen** (alle): Manipulation (V4) und Kanalvergleich (V5) sind vorbereitet. Die Formulierung der Aufträge folgt.
-4. **Versuche** (Person 5): Reihen V1 bis V5 nach [versuchsplan.md](versuchsplan.md). Kostenpflichtige Läufe mit `gpt-6-luna` erst nach Freigabe.
+3. **Forschungsfragen** (alle): Manipulation (V4), Kanalvergleich (V5) und Formulierung der Aufträge (V6) sind vorbereitet, aber noch nicht gemessen.
+4. **Versuche** (Person 5): Reihen V1 bis V6 nach [versuchsplan.md](versuchsplan.md). Kostenpflichtige Läufe mit `gpt-6-luna` erst nach Freigabe.
 5. **Auswertung, Business-Bezug, Bericht** (Person 6), mit [scripts/auswertung.py](../scripts/auswertung.py) als Ausgangspunkt.
 6. **Lernweg** (Person 1, 2, 5, 6): eigene Einträge in [lernweg.md](lernweg.md).
 7. **Präsentation** (alle), Demo nach [demo.md](demo.md).

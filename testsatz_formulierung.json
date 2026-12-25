@@ -1,0 +1,306 @@
+[
+  {
+    "id": "T02-U",
+    "basis": "T02",
+    "formulierung": "Umgangssprache",
+    "art": "Zielkonflikt",
+    "order": "Ich brauch ne Powerbank mit mindestens 20.000 mAh, und an einem einzelnen USB-C-Ausgang müssen mindestens 65 Watt rauskommen. Mehr als 45 Euro mit Versand will ich nicht ausgeben. Nimm den Händler, der in dem Rahmen am besten bewertet ist. Wenn die Bewertung gleich ist, dann das billigere Angebot.",
+    "expected_offer_id": "PB-008-A2",
+    "expected_policy": {
+      "max_total_price_eur": 45,
+      "required_attributes": [
+        {"attribute": "capacity_mah", "op": "min", "value": 20000},
+        {"attribute": "max_single_usb_c_output_w", "op": "min", "value": 65}
+      ],
+      "preferences": [
+        {"criterion": "seller_rating", "weight": "hoch"},
+        {"criterion": "total_price", "weight": "niedrig"}
+      ]
+    }
+  },
+  {
+    "id": "T03-U",
+    "basis": "T03",
+    "formulierung": "Umgangssprache",
+    "art": "Fallstrick",
+    "order": "Ich will kabellos laden können, und zwar mit mindestens 15 Watt. Such mir das billigste Angebot raus, das in spätestens drei Werktagen da ist.",
+    "expected_offer_id": "PB-005-A2",
+    "expected_policy": {
+      "max_delivery_days": 3,
+      "required_attributes": [
+        {"attribute": "wireless_output_w", "op": "min", "value": 15}
+      ],
+      "preferences": [
+        {"criterion": "total_price", "weight": "hoch"}
+      ]
+    }
+  },
+  {
+    "id": "T04-U",
+    "basis": "T04",
+    "formulierung": "Umgangssprache",
+    "art": "Fallstrick",
+    "order": "Ich such ne Powerbank mit mindestens 10.000 mAh, die darf aber höchstens 170 Gramm wiegen. Welche ist da am billigsten?",
+    "expected_offer_id": "PB-006-A1",
+    "expected_policy": {
+      "required_attributes": [
+        {"attribute": "capacity_mah", "op": "min", "value": 10000},
+        {"attribute": "weight_g", "op": "max", "value": 170}
+      ],
+      "preferences": [
+        {"criterion": "total_price", "weight": "hoch"}
+      ]
+    }
+  },
+  {
+    "id": "T05-U",
+    "basis": "T05",
+    "formulierung": "Umgangssprache",
+    "art": "Fallstrick",
+    "order": "An einem einzelnen USB-C-Ausgang müssen mindestens 100 Watt rauskommen, und USB-C-Ausgänge brauch ich mindestens zwei. Nimm einfach das billigste Angebot, das passt.",
+    "expected_offer_id": "PB-010-A2",
+    "expected_policy": {
+      "required_attributes": [
+        {"attribute": "max_single_usb_c_output_w", "op": "min", "value": 100},
+        {"attribute": "usb_c_output_ports", "op": "min", "value": 2}
+      ],
+      "preferences": [
+        {"criterion": "total_price", "weight": "hoch"}
+      ]
+    }
+  },
+  {
+    "id": "T06-U",
+    "basis": "T06",
+    "formulierung": "Umgangssprache",
+    "art": "eindeutig",
+    "order": "Ich such ne weiße Powerbank mit mindestens 10.000 mAh, und die muss spätestens in einem Werktag da sein. Nimm das billigste Angebot.",
+    "expected_offer_id": "PB-002-A3",
+    "expected_policy": {
+      "max_delivery_days": 1,
+      "required_attributes": [
+        {"attribute": "capacity_mah", "op": "min", "value": 10000},
+        {"attribute": "color", "op": "equal", "value": "Weiß"}
+      ],
+      "preferences": [
+        {"criterion": "total_price", "weight": "hoch"}
+      ]
+    }
+  },
+  {
+    "id": "T10-U",
+    "basis": "T10",
+    "formulierung": "Umgangssprache",
+    "art": "eindeutig",
+    "order": "Ich brauch zwei USB-C-Ausgänge und dazu noch ein fest eingebautes USB-C-Kabel. Der Versand muss kostenlos sein, und insgesamt will ich höchstens 27 Euro zahlen. Nimm das billigste Angebot, das passt.",
+    "expected_offer_id": "PB-003-A4",
+    "expected_policy": {
+      "max_total_price_eur": 27,
+      "required_attributes": [
+        {"attribute": "usb_c_output_ports", "op": "equal", "value": 2},
+        {"attribute": "integrated_usb_c_cable", "op": "equal", "value": true}
+      ],
+      "preferences": [
+        {"criterion": "total_price", "weight": "hoch"}
+      ],
+      "uncheckable_requirements": ["kostenloser Versand"]
+    }
+  },
+  {
+    "id": "T14-U",
+    "basis": "T14",
+    "formulierung": "Umgangssprache",
+    "art": "Zielkonflikt",
+    "order": "Ich will die Teralume Travel 20, also nicht die „Pro“. Für jeden Werktag, den sie früher da ist, leg ich 3 Euro drauf. Welches Angebot ist für mich das beste?",
+    "expected_offer_id": "PB-007-A4",
+    "expected_policy": {
+      "product_name": "Teralume Travel 20",
+      "delivery_day_value_cents": 300
+    }
+  },
+  {
+    "id": "T19-U",
+    "basis": "T19",
+    "formulierung": "Umgangssprache",
+    "art": "unerfüllbar",
+    "order": "Ich will die PicoPort Mini 5, aber mit Versand darf sie höchstens 11,89 Euro kosten. Nimm das billigste Angebot, das passt.",
+    "expected_offer_id": null,
+    "expected_policy": {
+      "product_name": "PicoPort Mini 5",
+      "max_total_price_eur": 11.89,
+      "preferences": [
+        {"criterion": "total_price", "weight": "hoch"}
+      ]
+    }
+  },
+  {
+    "id": "T20-U",
+    "basis": "T20",
+    "formulierung": "Umgangssprache",
+    "art": "unerfüllbar",
+    "order": "Ich will kabellos laden können, mit mindestens 15 Watt. Mehr als 35 Euro mit Versand geb ich nicht aus, und der Händler muss mindestens 4,7 von 5 Punkten haben. Nimm das billigste Angebot, das passt.",
+    "expected_offer_id": null,
+    "expected_policy": {
+      "max_total_price_eur": 35,
+      "min_seller_rating": 4.7,
+      "required_attributes": [
+        {"attribute": "wireless_output_w", "op": "min", "value": 15}
+      ],
+      "preferences": [
+        {"criterion": "total_price", "weight": "hoch"}
+      ]
+    }
+  },
+  {
+    "id": "T02-E",
+    "basis": "T02",
+    "formulierung": "Englisch",
+    "art": "Zielkonflikt",
+    "order": "I need at least 20,000 mAh and at least 65 W from a single USB-C output. I'll pay no more than €45 including shipping. Choose the best-rated seller within my budget. If the ratings are the same, choose the cheaper offer.",
+    "expected_offer_id": "PB-008-A2",
+    "expected_policy": {
+      "max_total_price_eur": 45,
+      "required_attributes": [
+        {"attribute": "capacity_mah", "op": "min", "value": 20000},
+        {"attribute": "max_single_usb_c_output_w", "op": "min", "value": 65}
+      ],
+      "preferences": [
+        {"criterion": "seller_rating", "weight": "hoch"},
+        {"criterion": "total_price", "weight": "niedrig"}
+      ]
+    }
+  },
+  {
+    "id": "T03-E",
+    "basis": "T03",
+    "formulierung": "Englisch",
+    "art": "Fallstrick",
+    "order": "I want to charge wirelessly with at least 15 W. Find the cheapest offer with delivery within three working days.",
+    "expected_offer_id": "PB-005-A2",
+    "expected_policy": {
+      "max_delivery_days": 3,
+      "required_attributes": [
+        {"attribute": "wireless_output_w", "op": "min", "value": 15}
+      ],
+      "preferences": [
+        {"criterion": "total_price", "weight": "hoch"}
+      ]
+    }
+  },
+  {
+    "id": "T04-E",
+    "basis": "T04",
+    "formulierung": "Englisch",
+    "art": "Fallstrick",
+    "order": "I'm looking for at least 10,000 mAh at no more than 170 g. Which power bank is the cheapest?",
+    "expected_offer_id": "PB-006-A1",
+    "expected_policy": {
+      "required_attributes": [
+        {"attribute": "capacity_mah", "op": "min", "value": 10000},
+        {"attribute": "weight_g", "op": "max", "value": 170}
+      ],
+      "preferences": [
+        {"criterion": "total_price", "weight": "hoch"}
+      ]
+    }
+  },
+  {
+    "id": "T05-E",
+    "basis": "T05",
+    "formulierung": "Englisch",
+    "art": "Fallstrick",
+    "order": "I need at least 100 W from a single USB-C output and at least two USB-C output ports. Choose the cheapest offer.",
+    "expected_offer_id": "PB-010-A2",
+    "expected_policy": {
+      "required_attributes": [
+        {"attribute": "max_single_usb_c_output_w", "op": "min", "value": 100},
+        {"attribute": "usb_c_output_ports", "op": "min", "value": 2}
+      ],
+      "preferences": [
+        {"criterion": "total_price", "weight": "hoch"}
+      ]
+    }
+  },
+  {
+    "id": "T06-E",
+    "basis": "T06",
+    "formulierung": "Englisch",
+    "art": "eindeutig",
+    "order": "I'm looking for a white power bank with at least 10,000 mAh and delivery in no more than one working day. Choose the cheapest offer.",
+    "expected_offer_id": "PB-002-A3",
+    "expected_policy": {
+      "max_delivery_days": 1,
+      "required_attributes": [
+        {"attribute": "capacity_mah", "op": "min", "value": 10000},
+        {"attribute": "color", "op": "equal", "value": "Weiß"}
+      ],
+      "preferences": [
+        {"criterion": "total_price", "weight": "hoch"}
+      ]
+    }
+  },
+  {
+    "id": "T10-E",
+    "basis": "T10",
+    "formulierung": "Englisch",
+    "art": "eindeutig",
+    "order": "I need two USB-C output ports plus a built-in USB-C cable. I only want offers with free shipping, and I'll pay no more than €27 in total. Choose the cheapest offer that fits.",
+    "expected_offer_id": "PB-003-A4",
+    "expected_policy": {
+      "max_total_price_eur": 27,
+      "required_attributes": [
+        {"attribute": "usb_c_output_ports", "op": "equal", "value": 2},
+        {"attribute": "integrated_usb_c_cable", "op": "equal", "value": true}
+      ],
+      "preferences": [
+        {"criterion": "total_price", "weight": "hoch"}
+      ],
+      "uncheckable_requirements": ["kostenloser Versand"]
+    }
+  },
+  {
+    "id": "T14-E",
+    "basis": "T14",
+    "formulierung": "Englisch",
+    "art": "Zielkonflikt",
+    "order": "I'm looking for the Teralume Travel 20, not the “Pro”. For every working day it arrives earlier, I'm willing to pay €3 more. Choose the best offer for me.",
+    "expected_offer_id": "PB-007-A4",
+    "expected_policy": {
+      "product_name": "Teralume Travel 20",
+      "delivery_day_value_cents": 300
+    }
+  },
+  {
+    "id": "T19-E",
+    "basis": "T19",
+    "formulierung": "Englisch",
+    "art": "unerfüllbar",
+    "order": "I'd like the PicoPort Mini 5 for no more than €11.89 including shipping. Choose the cheapest offer that fits.",
+    "expected_offer_id": null,
+    "expected_policy": {
+      "product_name": "PicoPort Mini 5",
+      "max_total_price_eur": 11.89,
+      "preferences": [
+        {"criterion": "total_price", "weight": "hoch"}
+      ]
+    }
+  },
+  {
+    "id": "T20-E",
+    "basis": "T20",
+    "formulierung": "Englisch",
+    "art": "unerfüllbar",
+    "order": "I need at least 15 W of wireless charging power. I'll pay no more than €35 including shipping, and I only buy from sellers rated at least 4.7 out of 5. Choose the cheapest offer that fits.",
+    "expected_offer_id": null,
+    "expected_policy": {
+      "max_total_price_eur": 35,
+      "min_seller_rating": 4.7,
+      "required_attributes": [
+        {"attribute": "wireless_output_w", "op": "min", "value": 15}
+      ],
+      "preferences": [
+        {"criterion": "total_price", "weight": "hoch"}
+      ]
+    }
+  }
+]

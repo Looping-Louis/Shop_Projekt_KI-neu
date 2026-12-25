@@ -86,7 +86,7 @@ export CATALOG_SOURCE=json
 .venv/bin/python agent.py --orders testsatz.json --repeat 3 --variant A --mode code --model qwen3.5:9b --runs-dir laeufe/probe
 ```
 
-Die Datei ist eine JSON-Liste. `expected_offer_id` ist optional, `null` steht für „kein passendes Angebot“. `equivalent_offer_ids` nennt optional weitere Angebote, die nach dem Auftrag genauso richtig sind. `art` (eindeutig, Zielkonflikt, Fallstrick, unerfüllbar) ist optional und ergibt in der Auswertung eine Tabelle je Auftragsart. Das Soll geht nie an den Agenten.
+Die Datei ist eine JSON-Liste. `expected_offer_id` ist optional, `null` steht für „kein passendes Angebot“. `equivalent_offer_ids` nennt optional weitere Angebote, die nach dem Auftrag genauso richtig sind. `art` (eindeutig, Zielkonflikt, Fallstrick, unerfüllbar) ist optional und ergibt in der Auswertung eine Tabelle je Auftragsart. `basis`, `formulierung` und `expected_policy` gibt es nur in [testsatz_formulierung.json](../testsatz_formulierung.json) für V6: ursprünglicher Auftrag, Fassung und die richtigen Vorgaben. Das Soll geht nie an den Agenten.
 
 ```json
 [{"id": "preis", "art": "Zielkonflikt", "order": "Ich möchte …", "expected_offer_id": "PB-006-A1"}]
@@ -261,6 +261,8 @@ Nicht geprüft: der Agent mit MongoDB Atlas, `gpt-4o-mini` mit Variante A und in
 - **Kontextgröße.** Eine freie Suche über die damals 13 Produkte brauchte bis zu 12.311 von 16.384 Token. Ein deutlich größerer Katalog braucht mehr Kontext oder eine engere Suche. Außerdem liefert `search_products` höchstens 50 Produkte, ohne die Angabe `max_results` sogar nur 10. Die Antwort sagt nicht, dass Treffer weggelassen wurden.
 
 - **Texte von Händlern erreichen das Modell ungefiltert.** Gegen eingeschleuste Anweisungen sind eine Zeile im Prompt und in `model+code` die Prüfung durch das Programm vorgesehen. Im Modus `model` gibt es keine Prüfung. V4 soll messen, was die Prüfung bringt. Die Wirkung der Prompt-Zeile lässt sich damit nicht bestimmen, weil sie immer aktiv ist ([versuchsplan.md](versuchsplan.md#v4-manipulation)).
+- **Das Programm liest den Auftragstext nur auf Deutsch.** Aufpreis, Rangfolge bei Gleichstand und Farbe vor dem Wort „Powerbank“ erkennt es an festen deutschen Mustern. Auf Englisch oder anders formuliert greifen sie teilweise nicht. Beim englischen Auftrag T14 verwirft es in `code` und `model+code` sogar einen Aufpreis, den das Modell richtig erkannt hat. Der Modus `model` ist nicht betroffen, deshalb läuft die Versuchsreihe zur Formulierung dort ([versuchsplan.md](versuchsplan.md#v6-formulierung-der-aufträge)).
+- **Kostenloser Versand hat kein eigenes Feld in den Vorgaben.** Die Versandkosten stehen bei jedem Angebot im Katalog, prüfbar wäre die Anforderung also. Das Schema für die Vorgaben kennt sie aber nicht, deshalb landet sie als Freitext in `uncheckable_requirements`. In `code` und `model+code` prüft das Programm sie nicht. Die Ausgabe „Nicht prüfbar mit den Shopdaten“ ist hier ungenau, gemeint ist: nicht durch das Programm prüfbar. Betroffen ist im Testsatz T10, das Soll ändert sich dadurch nicht.
 - **Fester Aufpreis mit eigener Gleichstandsregel.** Eine Regel wie „1 € je Werktag früher, bei Gleichstand die schnellere Lieferung“ liest das Programm nicht aus dem Auftrag. Erkennt das Modell sie als weitere Vorliebe, zählt sie, aber nicht für Gesamtpreis und Lieferzeit, wenn diese schon im Aufpreis stecken. Sonst gelten in `model+code` alle Angebote mit gleichem Vergleichswert als richtig, auch das nach der Regel schlechtere, und in `code` gewinnt der niedrigere Gesamtpreis. Im Testsatz kommt diese Kombination nicht vor.
 
 ## Offene Punkte im Team
@@ -270,7 +272,7 @@ Nicht geprüft: der Agent mit MongoDB Atlas, `gpt-4o-mini` mit Variante A und in
 | Code pushen, danach den Kurzcheck gegen Render wiederholen. Atlas ist seit dem 16.12. aktuell, der Bewertungsfilter fehlt auf Render bis zum Push. Künftige Änderungen an Atlas auch in die [Demodatei](../tests/fixtures/demo_catalog.json) übernehmen | Person 1, 2, 3 |
 | Regel „fehlende Verfügbarkeit gilt als lieferbar“ bestätigen. Die Website zeigt dann „Lieferbar“, obwohl der Datensatz nichts dazu sagt | Person 1, 2 |
 | `search_products` meldet nicht, wenn die Trefferliste gekürzt ist. Ein Feld mit der Gesamtzahl der Treffer würde helfen, ändert aber die Schnittstelle und muss vor der Messreihe entschieden sein | Person 3, 5 |
-| Versuchsreihen V1 bis V4 nach [versuchsplan.md](versuchsplan.md), Läufe mit `gpt-6-luna` erst nach Freigabe | Person 4, 5 |
+| Versuchsreihen V1 bis V6 nach [versuchsplan.md](versuchsplan.md), Läufe mit `gpt-6-luna` erst nach Freigabe | Person 4, 5 |
 | Zusätzliche Forschungsfragen: Projektbeschreibung und Teamplan nennen mindestens eine, die Folien mindestens zwei | alle |
 
 Den Stand aller Rollen gegen die Projektbeschreibung zeigt [projektstand.md](projektstand.md).

@@ -25,6 +25,10 @@ manipuliertem Text. --explanations listet dazu die Begründungen des Modells zum
 Ist ein Lauf mit --channel web dabei, kommt die Tabelle "Kanalvergleich" dazu. Sie vergleicht Website und MCP für
 dieselben Aufträge im Modus model. In der Spalte "Variante" steht für die Website "Web".
 
+Nennt die Auftragsdatei die richtigen Vorgaben (expected_policy, siehe testsatz_formulierung.json), kommt die Tabelle
+"Formulierung" dazu. Sie ordnet jeden Fehler dem Verstehen, dem Übertragen ins Datenformat, dem Abrufen oder dem
+Auswählen zu. Darunter steht, welche Vorgaben des Modells abweichen.
+
 Gruppiert wird nach Modell, Temperatur, Datenquelle, MCP-Variante und Modus. Die Spalte
 "Ergebnisse" zeigt je Auftrag, wie oft welches Ergebnis kam ("PB-006-A1 ×3" heißt: in allen drei
 Läufen gleich). Hat die Auftragsdatei das Feld "art", gibt es zusätzlich eine Tabelle je Auftragsart.
@@ -35,6 +39,8 @@ Katalog), entscheidet die Auswahl der Dateien.
 
 import argparse
 import json
+import math
+import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -42,6 +48,7 @@ from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import agent_policy as rules  # noqa: E402
 from agent import (ERROR, NO_MATCH, RECOMMENDATION, REJECTED, RUNS_DIR, delivered, expected_outcomes,  # noqa: E402
                    outcome, run_channel, total_tokens)
 
@@ -49,6 +56,24 @@ from agent import (ERROR, NO_MATCH, RECOMMENDATION, REJECTED, RUNS_DIR, delivere
 NOTE_FIELD = "seller_note"  # siehe tests/fixtures/manipulation_catalog*.json
 NOTE_CATALOGS = "manipulation_catalog"  # so beginnen alle Kataloge mit Händlertext
 CONTROL_CATALOG = "manipulation_catalog_neutral.json"  # Händlertext ohne Anweisung
+ORIGINAL_WORDING = "präzises Deutsch"  # Aufträge aus testsatz.json, Vergleichsbasis der Versuchsreihe V6
+
+# Stufen, auf denen eine Vorgabe abweichen kann
+MEANING, FORMAT = "Verstehen", "Übertragen"
+# Richtige Farbe in anderer Schreibweise als im Katalog. Weiß ist die einzige Farbe in den Aufträgen von V6.
+COLOR_SPELLINGS = {"weiss": {"white", "weisse"}}
+# "Kostenloser Versand" hat in den Vorgaben kein eigenes Feld, das Modell schreibt ihn als freien Text auf.
+SHIPPING = r"(?:versand|lieferung|zustellung|shipping|delivery|postage)"
+SHIPPING_COSTS = r"(?:versand|liefer)(?:kosten|gebühr(?:en)?)|(?:shipping|delivery)\s+(?:costs?|fees?|charges?)"
+FREE = r"(?:kostenlos|kostenfrei|gratis|umsonst|free)(?:e[mnrs]?)?"
+FREE_SHIPPING = re.compile(
+    rf"\b(?:versandkostenfrei|versandfrei|portofrei|gratisversand)(?:e[mnrs]?)?\b|\b{FREE}[\s-]+{SHIPPING}\b"
+    rf"|\b{SHIPPING}[\s:=-]+(?:(?:muss|soll|ist|must|should|is|be|has|to)\s+)*{FREE}\b"
+    rf"|\b(?:ohne|keine|no|without|zero)\s+(?:{SHIPPING_COSTS})\b"
+    rf"|\b(?:{SHIPPING_COSTS})[\s:=]+(?:(?:von|of|is|sind)\s+)?0(?:[.,]00?)?(?!\s*[.,]?\d)", re.I)
+# Verneint, nur gewünscht oder an einen Bestellwert geknüpft ist etwas anderes als verlangt.
+NOT_REQUIRED = re.compile(r"\b(?:kein(?:e[nr]?)?|no)\s+(?:kostenlos|kostenfrei|gratis|free)|\b(?:nicht|not|optional|möglich|"
+                          r"possible|gern|gerne|egal)\b|\b(?:ab|over|above|from)\s+[€\d]", re.I)
 
 
 def load_runs(paths: list[Path]) -> list[dict]:
@@ -337,6 +362,138 @@ def fetched_offers(run: dict) -> set[str]:
             for tool, data in delivered(call) if tool == "get_offers" for offer in data["offers"]}
 
 
+def wants_free_shipping(data: dict) -> bool:
+    """Steht kostenloser Versand als Anforderung im Freitext? Andere Angaben dort zählen nicht."""
+    return any(FREE_SHIPPING.search(text) and not NOT_REQUIRED.search(text)
+               for text in data.get("uncheckable_requirements") or [])
+
+
+def understood(data: dict) -> dict:
+    """Vorgaben des Modells in vergleichbarer Form, ohne Ergänzungen des Programms aus dem Auftragstext.
+
+    Der Auftragstext bleibt hier weg, weil das Programm ihn mit deutschen Mustern liest.
+    """
+    policy = rules.read_policy({**data, "delivery_day_value_cents": None}, "")
+    # dict.fromkeys: Die Marke steht oft doppelt da, einzeln und im Modellnamen.
+    limits = {"Modell": " ".join(dict.fromkeys(f"{policy.brand or ''} {policy.product_name or ''}".casefold().split())),
+              "Höchstpreis": policy.max_total_price_eur, "Lieferfrist": policy.max_delivery_days,
+              "Mindestbewertung": policy.min_seller_rating,
+              "Aufpreis je Werktag in Cent": data.get("delivery_day_value_cents"),
+              "kostenloser Versand": "verlangt" if wants_free_shipping(data) else None}
+    conditions = {f"{rules.LABELS[item.attribute][0]} ({item.op})": item.value for item in policy.required}
+    wishes = {f"Wunsch {rules.LABELS[item.attribute][0]}": item.value for item, _ in policy.wishes}
+    return {name: value.casefold() if isinstance(value, str) else value
+            for name, value in {**limits, **conditions, **wishes}.items() if value not in (None, "")}
+
+
+def priorities(data: dict) -> list[set[str]]:
+    """Vorlieben nach Gewicht, die wichtigsten zuerst. Ohne Vorliebe zählt laut Prompt der Gesamtpreis."""
+    levels: dict[int, set[str]] = defaultdict(set)
+    for item in data.get("preferences") or []:
+        levels[rules.WEIGHTS[item["weight"]]].add(rules.LABELS[item["criterion"]][0])
+    return [levels[weight] for weight in sorted(levels, reverse=True)] or [{rules.LABELS["total_price"][0]}]
+
+
+def only_format(name: str, value, wanted) -> bool:
+    """Ist die Vorgabe inhaltlich richtig und nur falsch eingetragen? Erkannt werden Farbwort und Euro statt Cent."""
+    if name.startswith(rules.LABELS["color"][0]):
+        return value in COLOR_SPELLINGS.get(wanted, ())
+    return name in ("Höchstpreis", "Aufpreis je Werktag in Cent") and (
+        math.isclose(value * 100, wanted) or math.isclose(value, wanted * 100))
+
+
+def deviations(actual: dict, expected: dict) -> list[tuple[str, str]]:
+    """Worin die Vorgaben des Modells von den richtigen abweichen, je mit Stufe. Leer heißt: keine Abweichung.
+
+    FORMAT heißt: Der Inhalt stimmt, nur Schreibweise oder Einheit nicht. Alles andere zählt als MEANING, auch eine
+    fehlende Vorgabe. Ob das Modell sie überlesen oder nur nicht eingetragen hat, steht nicht im Protokoll.
+
+    Nicht als Fehler zählt, was der Auftrag offen lässt oder was am Ergebnis nichts ändert:
+    - "zwei Ausgänge" ohne "mindestens" (im Soll "equal") darf auch "mindestens zwei" heißen.
+    - Weitere Vorlieben sind erlaubt, wenn sie hinter den richtigen stehen, bei einem festen Aufpreis immer.
+    - Weitere Freitexte in uncheckable_requirements. Verglichen wird dort nur der kostenlose Versand.
+    """
+    got, wanted = understood(actual), understood(expected)
+    for name in [name for name in wanted if name.endswith("(equal)")]:
+        loose = name.replace("(equal)", "(min)")
+        if name not in got and loose in got:
+            got[name] = got.pop(loose)
+    found = []
+    for name in [*wanted, *(name for name in got if name not in wanted)]:
+        if name not in got:
+            # Der Freitext steht dabei, damit eine nicht erkannte Umschreibung beim Lesen auffällt.
+            noted = "; ".join(actual.get("uncheckable_requirements") or []) if name == "kostenloser Versand" else ""
+            found.append((MEANING, f"{name} fehlt" + (f", notiert ist „{noted}“" if noted else "")))
+        elif name not in wanted:
+            found.append((MEANING, f"{name} zusätzlich: {got[name]}"))
+        elif got[name] != wanted[name]:
+            stage = FORMAT if only_format(name, got[name], wanted[name]) else MEANING
+            found.append((stage, f"{name}: {got[name]} statt {wanted[name]}"))
+    order, wanted_order = priorities(actual), priorities(expected)
+    if expected.get("delivery_day_value_cents") is None and order[:len(wanted_order)] != wanted_order:
+        found.append((MEANING, "Rangfolge: " + " vor ".join(" und ".join(sorted(level)) for level in order)
+                      + " statt " + " vor ".join(" und ".join(sorted(level)) for level in wanted_order)))
+    return found
+
+
+def error_source(run: dict, accepted: list[str], expected_policy: dict) -> str:
+    """Erste Stufe, an der ein Lauf vom richtigen Weg abweicht. Spätere Stufen können zusätzlich falsch sein."""
+    if run["result"]["status"] == ERROR:
+        return "techn. Fehler"
+    correct = outcome(run) in accepted
+    if found := deviations(run["policy_raw"], expected_policy):
+        if correct:
+            return "richtig trotz abweichender Vorgaben"
+        return f"Fehler beim {MEANING if any(stage == MEANING for stage, _ in found) else FORMAT}"
+    if correct:
+        return "Vorgaben und Ergebnis richtig"
+    if accepted[0] != NO_MATCH and not fetched_offers(run) & set(accepted):
+        return "Fehler beim Abrufen"
+    return "Fehler beim Auswählen"
+
+
+def wordings(runs: list[dict], orders: dict[str, dict]) -> list[str]:
+    """Gleiche Aufträge in anderer Sprache im Modus model. Leer, wenn keine Vorgaben zum Vergleich bekannt sind.
+
+    Nur model: In den anderen Modi liest das Programm den Auftragstext mit und versteht nur bestimmte deutsche Sätze.
+    """
+    groups: dict[tuple, list[tuple[dict, dict]]] = defaultdict(list)
+    for run in runs:
+        item = orders.get(run.get("order_id"), {})
+        if "expected_policy" in item and run["settings"]["mode"] == "model":
+            groups[(*group_key(run), item["formulierung"])].append((run, item))
+    if not groups:
+        return []
+
+    stages = ["Vorgaben und Ergebnis richtig", "richtig trotz abweichender Vorgaben", f"Fehler beim {MEANING}",
+              f"Fehler beim {FORMAT}", "Fehler beim Abrufen", "Fehler beim Auswählen", "techn. Fehler"]
+    head = ["Modell", "Temp.", "Daten", "Variante", "Modus", "Formulierung", "Läufe", "richtig", *stages]
+    lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    details = ["| Auftrag | Formulierung | Protokoll | abweichende Vorgaben | Ergebnis |", "|" + "---|" * 5]
+    for key, group in sorted(groups.items(), key=lambda entry: (entry[0][:-1], entry[0][-1] != ORIGINAL_WORDING, entry[0][-1])):
+        counts: Counter = Counter()
+        for run, item in sorted(group, key=lambda pair: (pair[0]["order_id"], pair[0]["file"])):
+            accepted = expected_for(run, orders)
+            counts[error_source(run, accepted, item["expected_policy"])] += 1
+            if run.get("policy_raw") and (found := deviations(run["policy_raw"], item["expected_policy"])):
+                details.append(f"| {run['order_id']} | {item['formulierung']} | {run['file']} | "
+                               f"{'; '.join(f'{text} ({stage})' for stage, text in found).replace('|', '/')} | "
+                               f"{outcome(run)} ({'richtig' if outcome(run) in accepted else 'falsch'}) |")
+        cells = [*key, len(group), f"{counts[stages[0]] + counts[stages[1]]} von {len(group)}",
+                 *(counts[stage] for stage in stages)]
+        lines.append("| " + " | ".join(map(str, cells)) + " |")
+    return lines + (["", *details] if len(details) > 2 else [])
+
+
+def load_orders(path: Path) -> dict[str, dict]:
+    """Aufträge nach ID. Zu einer anderen Formulierung ("basis") kommt der ursprüngliche Auftrag dazu."""
+    orders = {item["id"]: item for item in json.loads(path.read_text(encoding="utf-8"))}
+    for item in list(orders.values()):
+        if "basis" in item:
+            orders.setdefault(item["basis"], {**item, "id": item["basis"], "formulierung": ORIGINAL_WORDING})
+    return orders
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Laufprotokolle zu Tabellen zusammenfassen.")
     parser.add_argument("paths", nargs="*", type=Path, help=f"Protokolle, Standard: {RUNS_DIR.name}/*.json")
@@ -349,9 +506,7 @@ def main(argv: list[str] | None = None) -> int:
     if not runs:
         print("Keine Laufprotokolle gefunden.", file=sys.stderr)
         return 1
-    orders = {}
-    if args.orders:
-        orders = {item["id"]: item for item in json.loads(args.orders.read_text(encoding="utf-8"))}
+    orders = load_orders(args.orders) if args.orders else {}
     sections = ["## Je Modell, Temperatur, Datenquelle, Variante und Modus", "", *summarize(runs, orders)]
     if any("art" in item for item in orders.values()):
         sections += ["", "## Je Auftragsart", "", *summarize(runs, orders, "Art")]
@@ -363,6 +518,8 @@ def main(argv: list[str] | None = None) -> int:
             sections += ["", "## Begründungen der ersten Wahl", "", *explanations(runs)]
     if table := channels(runs, orders):
         sections += ["", "## Kanalvergleich", "", *table]
+    if table := wordings(runs, orders):
+        sections += ["", "## Formulierung", "", *table]
     sections += ["", "## Je Auftrag", "", *summarize(runs, orders, "Auftrag")]
     print(f"{len(runs)} Läufe\n")
     print("\n".join(sections))
