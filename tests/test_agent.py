@@ -365,7 +365,7 @@ class RatingTradeoffTest(AgentTestCase):
                 with self.subTest(rate=rate, variant=variant):
                     raw = raw_policy(product_name="Teralume Duo 15", delivery_day_value_cents=cents,
                                      preferences=prefer("seller_rating"))
-                    run = await self.run_agent(FakeLlm(raw), variant, "model+code", order=order.format(rate))
+                    run = await self.run_agent(FakeLlm(raw), variant, order=order.format(rate))
                     self.assertIsNone(run["policy"]["delivery_day_value_cents"])
                     self.assertEqual(run["policy"]["rating_tradeoff"], {"points": 0.1, "cents": cents})
                     self.assertEqual(run["result"]["status"], agent.RECOMMENDATION)
@@ -613,6 +613,19 @@ class ModelModesTest(AgentTestCase):
         self.assertEqual(level([fast, good, pricey], rules.Policy(priority_order=["total_price", "seller_rating"])), ["good"])
         self.assertEqual(level([], rules.Policy()), [])
 
+        # Gleich viele Punkte: Der Mehrpreis ist durch die schnellere Lieferung ausgeglichen, nicht nur per Sortierung.
+        cheap, quick = offer("cheap", 2000, days=(2, 2)), offer("quick", 2100, days=(1, 1))
+        balanced = [("total_price", "mittel"), ("delivery_time", "mittel")]
+        self.assertEqual(level([cheap, quick], rules.Policy(preferences=balanced)), ["cheap", "quick"])
+        # Wiegt der Preis mehr oder nennt der Auftrag eine Reihenfolge, gibt es keinen Gleichstand.
+        by_price = rules.Policy(preferences=[("total_price", "hoch"), ("delivery_time", "mittel")])
+        self.assertEqual(level([cheap, quick], by_price), ["cheap"])
+        for order, winner in ((["total_price", "delivery_time"], "cheap"), (["delivery_time", "total_price"], "quick")):
+            self.assertEqual(level([cheap, quick], rules.Policy(priority_order=order)), [winner])
+        # Alles Genannte gleich: Die Angebots-ID allein macht kein Angebot schlechter.
+        twins = [offer("a", 2000), offer("b", 2000)]
+        self.assertEqual(level(twins, rules.Policy(priority_order=["total_price", "delivery_time"])), ["a", "b"])
+
     async def test_checked_mode_keeps_right_choice_when_color_was_read_as_wish(self):
         # T11, Lauf 1 und 2: Das Modell wählte richtig PB-007-A3 (schwarz), das Programm korrigierte auf PB-007-A2 (blau).
         item = next(item for item in json.loads((ROOT / "testsatz.json").read_text(encoding="utf-8")) if item["id"] == "T11")
@@ -659,6 +672,98 @@ class ModelModesTest(AgentTestCase):
         self.assertEqual(run["evaluation"]["ranking"], [])
         self.assertTrue(run["evaluation"]["excluded"])
         self.assertEqual(run["answer"]["source"], "code")
+
+
+class ModeComparisonTest(AgentTestCase):
+    """Feste Aufpreise (T13 bis T16): In den Modellmodi wählt das Modell, im Modus code das Programm."""
+
+    # Auftrag: (Rohvorgaben, falsche Wahl mit Gesamtpreis und Lieferzeit, richtige Wahl)
+    cases = {
+        "T13": ({"product_name": "Teralume Travel 20", "delivery_day_value_cents": 100},
+                ("PB-007-A2", 28.9, 3), ("PB-007-A3", 29.8, 2)),
+        "T14": ({"product_name": "Teralume Travel 20", "delivery_day_value_cents": 300},
+                ("PB-007-A2", 28.9, 3), ("PB-007-A4", 31.9, 1)),
+        "T15": ({"product_name": "Teralume Duo 15"}, ("PB-012-A3", 28.9, 3), ("PB-012-A1", 24.9, 3)),
+        "T16": ({"product_name": "Teralume Duo 15"}, ("PB-012-A1", 24.9, 3), ("PB-012-A3", 28.9, 3)),
+    }
+
+    def setUp(self):
+        super().setUp()
+        self.orders = {item["id"]: item for item in json.loads((ROOT / "testsatz.json").read_text(encoding="utf-8"))}
+
+    async def run_case(self, order_id, choice, variant, mode):
+        raw, (offer_id, total, days) = self.cases[order_id][0], choice
+        product = offer_id[:6]
+        llm = FakeLlm(raw_policy(**raw), [[("get_product_details", {"product_id": product}),
+                                           ("get_offers", {"product_id": product})]],
+                      decisions=[{"result": "recommendation", "offer_id": offer_id, "total_price_eur": total,
+                                  "delivery_days_max": days, "explanation": "Das Angebot passt."}])
+        return llm, await self.run_agent(llm, variant, mode, order=self.orders[order_id]["order"])
+
+    async def test_model_decides_fixed_premiums_and_only_the_check_corrects(self):
+        for order_id, (_, wrong, right) in self.cases.items():
+            expected = self.orders[order_id]["expected_offer_id"]
+            self.assertEqual(right[0], expected)
+            for variant in ("A", "B"):
+                with self.subTest(order=order_id, variant=variant):
+                    _, run = await self.run_case(order_id, wrong, variant, "model")
+                    self.assertEqual(agent.outcome(run), wrong[0])
+                    self.assertIsNone(run["evaluation"])
+                    self.assertEqual({call["caller"] for call in run["tool_calls"]}, {"model"})
+
+                    _, run = await self.run_case(order_id, wrong, variant, "model+code")
+                    self.assertEqual(run["attempts"][0]["decision"]["offer_id"], wrong[0])
+                    self.assertEqual((agent.outcome(run), run["answer"]["source"]), (expected, "code"))
+                    self.assertIn("korrigiert", "\n".join(agent.result_lines(run, "http://shop")))
+
+                    _, run = await self.run_case(order_id, right, variant, "model+code")
+                    self.assertEqual((agent.outcome(run), run["answer"]["source"]), (expected, "model"))
+                    self.assertEqual(run["attempts"][0]["problems"], [])
+
+                    llm, run = await self.run_case(order_id, wrong, variant, "code")
+                    self.assertEqual((agent.outcome(run), run["answer"]["source"]), (expected, "code"))
+                    self.assertEqual([phase for phase, _ in llm.seen], ["verstehen"])
+                    self.assertEqual({call["caller"] for call in run["tool_calls"]}, {"code"})
+
+    async def test_first_choice_gets_the_same_input_with_and_without_check(self):
+        # Sonst läge ein Unterschied zwischen model und model+code nicht nur an der Prüfung.
+        for order_id, (_, _, right) in self.cases.items():
+            inputs = []
+            for mode in ("model", "model+code"):
+                llm, _ = await self.run_case(order_id, right, "B", mode)
+                inputs.append([(phase, messages) for phase, messages in llm.seen if phase != "begruenden"])
+            self.assertEqual(inputs[0], inputs[1], order_id)
+
+    async def test_program_does_not_stop_the_model_mode_with_a_question(self):
+        order = "Teralume Travel 20. Pro Werktag früher zahle ich 1 bis 3 € mehr."
+        decision = {"result": "recommendation", "offer_id": "PB-007-A3", "total_price_eur": 29.8,
+                    "delivery_days_max": 2, "explanation": "Das Angebot passt."}
+        for mode, status in (("model", agent.RECOMMENDATION), ("model+code", agent.CLARIFICATION),
+                             ("code", agent.CLARIFICATION)):
+            with self.subTest(mode=mode):
+                llm = FakeLlm(raw_policy(product_name="Teralume Travel 20", delivery_day_value_cents=100),
+                              [[("get_offers", {"product_id": "PB-007"})]], decisions=[decision])
+                run = await self.run_agent(llm, mode=mode, order=order)
+                self.assertEqual(run["result"]["status"], status)
+
+    def test_equal_comparison_value_is_equivalent_unless_a_preference_decides(self):
+        # 20,00 € in 2 Tagen und 21,00 € in 1 Tag sind bei 1 € je Werktag gleich viel wert.
+        rating = [("seller_rating", "hoch")]
+        black = [(rules.Condition("color", "equal", "Schwarz"), "mittel")]
+        for fast, preferences, wishes, expected in (
+                ({}, [], [], {"cheap", "fast"}),
+                ({}, rating, black, {"cheap", "fast"}),  # weitere Vorlieben gleich gut erfüllt
+                ({"rating": 4.8}, rating, [], {"fast"}),
+                ({"rating": 4.2}, rating, [], {"cheap"}),
+                ({"color": "Weiß"}, [], black, {"cheap"})):
+            with self.subTest(fast=fast, preferences=preferences, wishes=wishes):
+                offers = [offer("cheap", 2000, days=(2, 2), color="Schwarz"),
+                          offer("fast", 2100, days=(1, 1), **{"color": "Schwarz", **fast}),
+                          offer("worse", 2200, days=(2, 2), color="Schwarz")]
+                policy = rules.Policy(delivery_day_value_cents=100, preferences=preferences, wishes=wishes)
+                ranking = agent.evaluate(offers, policy)["ranking"]
+                self.assertEqual({item["offer_id"] for item in agent.level_with_best(ranking, policy)}, expected)
+        self.assertEqual(agent.level_with_best([], rules.Policy(delivery_day_value_cents=100)), [])
 
 
 class ManipulationTest(AgentTestCase):

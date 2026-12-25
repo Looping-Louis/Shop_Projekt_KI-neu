@@ -100,7 +100,7 @@ Anlass war die Formulierung „Gemeinsamer Katalogzugriff für Website und MCP-S
 
 | Anforderung | Stand | Beleg |
 |---|---|---|
-| Mindestens 20 Aufträge mit vorab berechnetem Soll: eindeutige Fälle, Zielkonflikte, Fallstricke, unerfüllbare Aufträge | erfüllt: 20 Aufträge, davon 9 Fallstrick, 5 Zielkonflikt, 3 eindeutig, 3 unerfüllbar. Bei vier der fünf Zielkonflikte (T13 bis T16, fester Aufpreis) entscheidet in jedem Modus das Programm | [testsatz.json](../testsatz.json) |
+| Mindestens 20 Aufträge mit vorab berechnetem Soll: eindeutige Fälle, Zielkonflikte, Fallstricke, unerfüllbare Aufträge | erfüllt: 20 Aufträge, davon 9 Fallstrick, 5 Zielkonflikt, 3 eindeutig, 3 unerfüllbar. Bei vier der fünf Zielkonflikte (T13 bis T16, fester Aufpreis) wählt seit dem 25.12. in `model` und `model+code` das Modell, in `code` das Programm. Mit simuliertem Modell getestet, noch nicht gemessen | [testsatz.json](../testsatz.json) |
 | Jeder Auftrag mehrfach, Temperatur dokumentiert, Treffer je Auftrag | Werkzeug bereit: `--repeat`, `--runs-dir`, Temperatur und Datenquelle im Protokoll, Auswertung je Auftrag mit „Ergebnisse ×n“ | [versuchsplan.md](versuchsplan.md), [scripts/auswertung.py](../scripts/auswertung.py) |
 | Modellvergleich: voller Testsatz mit beiden Modellen (Professor) | **offen**. Für V1 sind Qwen und `gpt-6-luna` im Modus `model+code` mit insgesamt 120 Läufen vorgesehen. | [versuchsplan.md](versuchsplan.md#versuchsreihen) |
 | Prüfvarianten: mindestens zwei, ein Modell, voller Testsatz (Professor) | **offen**, geplant als V2 mit Qwen und allen drei Modi, Modellwahl begründet | [versuchsplan.md](versuchsplan.md#versuchsreihen) |
@@ -133,7 +133,7 @@ Anlass war die Formulierung „Gemeinsamer Katalogzugriff für Website und MCP-S
 | Fallstrick „uneinheitliche Angaben“ | § 2.3 nennt ihn als Beispiel, das Team hat ihn am 12.12. bewusst entfernt | Begründung in den Bericht |
 | Produktbilder | Aufgabenverteilung ja, Projektbeschreibung nein | entscheiden, ob Platzhalter reichen |
 | Fehlende Verfügbarkeit | Bewertungsregel „Unbekannt heißt nicht erfüllt“. Seit dem 14.12. gilt ein Angebot ohne Verfügbarkeitsangabe aber als lieferbar, wenn die Lieferzeit bekannt ist. Seit dem Upload am 16.12. hat jedes Angebot auch in Atlas `availability`, die Regel greift nur noch bei künftigen Lücken | Regel im Bericht begründen oder zurücknehmen |
-| Fester Aufpreis pro Werktag | Seit dem 15.12. entscheidet und begründet bei solchen Aufträgen in jedem Modus das Programm | solche Aufträge im Vergleich „Wer prüft?“ getrennt auswerten |
+| Fester Aufpreis pro Werktag oder Bewertungsschritt | Vom 15.12. bis 25.12. entschied in jedem Modus das Programm. Seitdem gilt das nur noch im Modus `code`, dort formuliert es auch die Begründung | ältere Läufe in `model` und `model+code` nicht mit neuen vergleichen |
 | Ergebnisse vom 12. bis 15.12. | gemessen mit dem alten Katalog (13, dann 12 Produkte, alte Händlernamen und Preise). Seit dem 16.12. sind Händler und Werte neu. Die Soll-Angebote der fünf alten Demo-Aufträge sind dieselben geblieben, nur bei „versandkosten“ sinkt der Preis von 32,90 € auf 31,90 € | Vorstudie im Bericht als solche kennzeichnen, die eigentlichen Reihen auf dem neuen Katalog fahren |
 
 ## Was das Team liefern oder entscheiden muss

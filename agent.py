@@ -115,6 +115,8 @@ DECIDE_PROMPT = """Entscheide jetzt anhand der Tool-Antworten.
 - Ein Angebot passt nur, wenn es alle harten Vorgaben erfüllt und lieferbar ist. Der Höchstpreis gilt inklusive Versand,
   für die Lieferfrist zählt die späteste Lieferung. Tage zählen wie Werktage, 24h sind 1 Tag.
 - Wähle unter den passenden Angeboten nach den Vorlieben. Ohne Vorliebe zählt der niedrigste Preis inklusive Versand.
+- Nennt der Auftrag einen festen Aufpreis für einen Vorteil (z. B. pro Werktag oder Bewertungsschritt), wähle nach diesem
+  Verhältnis. Maßgeblich ist der Auftragstext, auch wenn der Aufpreis in den erkannten Vorgaben fehlt.
 - result: recommendation oder no_match. Bei no_match sind offer_id und die Werte null.
 - total_price_eur: Preis inklusive Versand. delivery_days_max: späteste Lieferung in Werktagen.
 - explanation: zwei bis vier deutsche Sätze mit den ausschlaggebenden Werten.
@@ -285,13 +287,15 @@ def offer_facts(offer: rules.Offer) -> dict:
 def evaluate(offers: list[rules.Offer], policy: rules.Policy) -> dict:
     """Prüft alle Angebote und ordnet die passenden nach den Vorgaben."""
     checked = [(offer, *rules.check_offer(offer, policy)) for offer in offers]
-    ranking = rules.rank([offer for offer, _, violated in checked if not violated], policy)
+    suitable = [offer for offer, _, violated in checked if not violated]
+    ranking, scores = rules.rank(suitable, policy), rules.preference_scores(suitable, policy)
     met = {offer.offer_id: good for offer, good, _ in checked}
     excluded = sorted((item for item in checked if item[2]),
                       key=lambda item: (len(item[2]), item[0].in_stock is not True, rules._tie_break(item[0])))
     metric = "comparison_total_cents" if policy.has_fixed_tradeoff else "score"
     return {
-        "ranking": [{**offer_facts(offer), metric: value, "met": met[offer.offer_id]} for value, offer in ranking],
+        "ranking": [{**offer_facts(offer), "score": scores[offer.offer_id], metric: value, "met": met[offer.offer_id]}
+                    for value, offer in ranking],
         "excluded": [{**offer_facts(offer), "violated": violated} for offer, _, violated in excluded],
     }
 
@@ -299,11 +303,16 @@ def evaluate(offers: list[rules.Offer], policy: rules.Policy) -> dict:
 def level_with_best(ranking: list[dict], policy: rules.Policy) -> list[dict]:
     """Angebote, die nach dem Auftrag so gut sind wie Platz 1 und nur durch die Gleichstandsregel dahinter liegen.
 
-    Der Gesamtpreis muss gleich sein: Ein teureres Angebot ohne Vorteil bei den Vorlieben ist nicht gleichwertig.
-    Feste Aufpreise kommen hier nicht vor, dort entscheidet immer das Programm.
+    Gleich sein müssen die Punkte für die Vorlieben und jedes Kriterium einer ausdrücklichen Reihenfolge.
+    Der Preis zählt genau einmal: bei einem festen Aufpreis im Vergleichswert, bei der Vorliebe Gesamtpreis in den
+    Punkten. Sonst muss der Gesamtpreis gleich sein, denn teurer ohne Vorteil ist nicht gleichwertig.
     """
     facts = {"total_price": "total_cents", "delivery_time": "delivery_days_max", "seller_rating": "seller_rating"}
-    keys = ["score", "total_cents", *(facts[criterion] for criterion in policy.priority_order)]
+    keys = ["score", *(facts[criterion] for criterion in policy.priority_order)]
+    if policy.has_fixed_tradeoff:
+        keys.append("comparison_total_cents")
+    elif "total_price" not in dict(policy.preferences):
+        keys.append("total_cents")
     return [item for item in ranking if all(item[key] == ranking[0][key] for key in keys)]
 
 
@@ -559,17 +568,20 @@ async def run_order(order: str, llm: Llm, target, *, variant: str, mode: str = "
         run["policy"] = policy.to_dict()
         emit("policy", run["policy"])
 
-        if policy.clarification:
+        # Die Rückfrage stellt das Programm, weil es den Aufpreis nicht berechnen kann. Im Modus model rechnet es nicht.
+        if policy.clarification and mode != "model":
             run["result"] = {"status": CLARIFICATION, "hint": policy.clarification, "offer": None}
             return
 
-        fixed_tradeoff = policy.has_fixed_tradeoff
+        # Feste Aufpreise berechnet im Modus code das Programm, ohne Abruf und Begründung durch das Modell.
+        # In den Modellmodi wählt das Modell bei jedem Auftrag, sonst wäre der Modusvergleich verfälscht.
+        program_only = mode == "code" and policy.has_fixed_tradeoff
         model_attempt = None
-        if not fixed_tradeoff:
+        if not program_only:
             step("abrufen", "Modell wählt die MCP-Aufrufe")
             messages = await fetch_with_model(llm, shop, order, run["policy_raw"], max_rounds)
 
-        if mode != "code" and not fixed_tradeoff:
+        if mode != "code":
             step("entscheiden", "Modell entscheidet und begründet, Programm prüft die Wahl" if mode == "model+code"
                  else "Modell entscheidet und begründet (ohne Prüfung durch das Programm)")
             outcome = await decide_with_model(llm, shop, messages, policy, check=mode == "model+code")
@@ -585,7 +597,7 @@ async def run_order(order: str, llm: Llm, target, *, variant: str, mode: str = "
         if model_attempt:
             step("vervollstaendigen", "Programm ergänzt die Daten für den Angebotsvergleich")
         else:
-            step("vervollstaendigen", "Programm ruft die Daten ab (feste Regel für den Aufpreis)" if fixed_tradeoff
+            step("vervollstaendigen", "Programm ruft die Daten ab (feste Regel für den Aufpreis)" if program_only
                  else "Programm prüft, ob alle nötigen Daten vorliegen")
         product_ids, hint = await complete_data(shop, policy)
         step("entscheiden", "Programm prüft die Vorgaben und vergleicht die Angebote")
@@ -608,7 +620,7 @@ async def run_order(order: str, llm: Llm, target, *, variant: str, mode: str = "
                 model_attempt["problems"].append(f"{finding}: {best['offer_id']} für {best['total']} inkl. Versand")
             elif decision["result"] == "recommendation":
                 model_attempt["problems"].append("Der Angebotsvergleich ergab keinen passenden Treffer.")
-        if fixed_tradeoff or model_attempt:
+        if program_only or model_attempt:
             step("begruenden", "Programm formuliert die Begründung")
             run["answer"] = {"text": decisive_text(evaluation, policy, hint), "source": "code"}
         else:

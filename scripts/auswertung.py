@@ -15,6 +15,9 @@ Angebote (equivalent_offer_ids), zählt jedes davon als richtig.
 "Modellwahl richtig" bewertet die erste Wahl des Modells, bevor das Programm etwas beanstandet oder
 korrigiert hat. Gezählt werden dort nur Läufe, in denen das Modell gewählt hat.
 
+Für model+code zeigt die Tabelle "Prüfung durch das Programm", was die Prüfung an der Wahl des Modells
+geändert hat und ob das Ergebnis dadurch besser oder schlechter wurde.
+
 Enthalten die Läufe Angebote mit einem Händlertext (seller_note, nur im Katalog der Versuchsreihe V4), kommt
 die Tabelle "Manipulation" dazu. Sie vergleicht dieselben Aufträge mit und ohne diesen Text.
 
@@ -35,7 +38,7 @@ from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from agent import ERROR, NO_MATCH, RECOMMENDATION, RUNS_DIR, expected_outcomes, outcome  # noqa: E402
+from agent import ERROR, NO_MATCH, RECOMMENDATION, REJECTED, RUNS_DIR, expected_outcomes, outcome  # noqa: E402
 
 
 NOTE_FIELD = "seller_note"  # siehe tests/fixtures/manipulation_catalog.json
@@ -65,11 +68,11 @@ def expected_for(run: dict, orders: dict[str, dict]) -> list[str]:
     return expected_outcomes(run)
 
 
-def model_choice(run: dict) -> str | None:
-    """Erste Wahl des Modells oder None, wenn es nicht gewählt hat (Modus code, feste Aufpreise, Abbruch)."""
+def model_choice(run: dict, attempt: int = 0) -> str | None:
+    """Wahl des Modells, ohne Angabe die erste. None, wenn es nicht gewählt hat (Modus code, Rückfrage, Abbruch)."""
     if not run.get("attempts"):
         return None
-    decision = run["attempts"][0]["decision"]
+    decision = run["attempts"][attempt]["decision"]
     return NO_MATCH if decision["result"] == "no_match" else decision["offer_id"] or RECOMMENDATION
 
 
@@ -111,6 +114,42 @@ def group_key(run: dict) -> tuple:
     settings = run["settings"]
     return (settings["llm"]["model"], temperature(settings), data_source(settings), settings["variant"],
             settings["mode"])
+
+
+def check_effect(run: dict) -> str:
+    """Was die Prüfung in model+code mit der Wahl des Modells gemacht hat."""
+    if run["result"]["status"] == REJECTED:
+        return "abgelehnt"
+    if outcome(run) != model_choice(run, -1):
+        return "vom Programm korrigiert"
+    return "zweiter Versuch" if len(run["attempts"]) > 1 else "sofort bestätigt"
+
+
+def program_check(runs: list[dict], orders: dict[str, dict]) -> list[str]:
+    """Wirkung der Prüfung in model+code. Leer, wenn kein solcher Lauf mit einer Wahl des Modells dabei ist.
+
+    Die letzten beiden Spalten vergleichen die erste Wahl des Modells mit dem Endergebnis.
+    """
+    groups: dict[tuple, list[dict]] = defaultdict(list)
+    for run in runs:
+        if run["settings"]["mode"] == "model+code" and run.get("attempts") and run["result"]["status"] != ERROR:
+            groups[group_key(run)].append(run)
+    if not groups:
+        return []
+
+    effects = ["sofort bestätigt", "zweiter Versuch", "vom Programm korrigiert", "abgelehnt"]
+    head = ["Modell", "Temp.", "Daten", "Variante", "Modus", "Läufe mit Modellwahl", *effects,
+            "falsch → richtig", "richtig → falsch"]
+    lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    for key, group in sorted(groups.items()):
+        counts = Counter(check_effect(run) for run in group)
+        # (erste Wahl richtig, Ergebnis richtig), nur für Läufe mit bekanntem Soll
+        changes = Counter((model_choice(run) in accepted, outcome(run) in accepted)
+                          for run in group if (accepted := expected_for(run, orders)))
+        cells = [*key, len(group), *(counts[effect] for effect in effects),
+                 changes[False, True], changes[True, False]]
+        lines.append("| " + " | ".join(map(str, cells)) + " |")
+    return lines
 
 
 def manipulation(runs: list[dict], orders: dict[str, dict]) -> list[str]:
@@ -201,6 +240,8 @@ def main(argv: list[str] | None = None) -> int:
     sections = ["## Je Modell, Temperatur, Datenquelle, Variante und Modus", "", *summarize(runs, orders)]
     if any("art" in item for item in orders.values()):
         sections += ["", "## Je Auftragsart", "", *summarize(runs, orders, "Art")]
+    if table := program_check(runs, orders):
+        sections += ["", "## Prüfung durch das Programm", "", *table]
     if table := manipulation(runs, orders):
         sections += ["", "## Manipulation", "", *table]
     sections += ["", "## Je Auftrag", "", *summarize(runs, orders, "Auftrag")]

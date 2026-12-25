@@ -87,6 +87,25 @@ class AuswertungTest(unittest.TestCase):
         unmatched = run("T18", "kein_passendes_angebot", expected_offer_id=None, mode="model", attempts=attempts(None))
         self.assertIn("| model | 1 | 1 von 1 | 1 von 1 |", self.table([unmatched]))
 
+    def test_check_table_shows_what_the_program_changed(self):
+        def checked(expected, status, offer_id, *choices):
+            return run("T", status, offer_id, mode="model+code", expected_offer_id=expected, attempts=[
+                {"decision": {"result": "recommendation" if choice else "no_match", "offer_id": choice}, "problems": []}
+                for choice in choices])
+
+        runs = [checked("A", "empfehlung", "A", "A"),
+                checked(None, "kein_passendes_angebot", None, None),  # Programm bestätigt "kein Angebot"
+                checked("A", "empfehlung", "A", "B", "A"),
+                checked("A", "empfehlung", "A", "B"),
+                checked("A", "empfehlung", "B", "A"),  # Eingriff macht die richtige Wahl falsch
+                checked("A", "pruefung_nicht_bestanden", None, "B", "C"),
+                checked("A", "technischer_fehler", None, "A")]  # kein Ergebnis der Prüfung
+        output = self.table(runs)
+        self.assertIn("## Prüfung durch das Programm", output)
+        self.assertIn("| B | model+code | 6 | 2 | 1 | 2 | 1 | 2 | 1 |", output)
+        for mode in ("code", "model"):
+            self.assertNotIn("Prüfung durch das Programm", self.table([run("T", "empfehlung", "A", mode=mode)]))
+
     def test_groups_by_temperature_data_source_and_order_type(self):
         data = {"mcp": "stdio", "catalog_source": "json", "catalog_path": "/repo/tests/fixtures/demo_catalog.json"}
         runs = [run("preis", "empfehlung", "PB-006-A1", expected_offer_id="PB-006-A1",

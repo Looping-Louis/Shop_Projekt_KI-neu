@@ -106,3 +106,8 @@ Entscheidungen und Ergebnisse stehen ausführlich in [agent.md](agent.md). Hier 
 - **Der Ruhezustand verfälscht Zeiten unbemerkt.** Ein Lauf meldete 80,7 s, dauerte aber rund 13 Minuten, weil der Rechner zwischendurch schlief. Pythons `perf_counter` zählt unter macOS die Schlafzeit nicht mit. Seitdem laufen Reihen mit `caffeinate -i`.
 - **Qwen nutzt einen neuen Filter von selbst.** Für den Bewertungsfilter von B wurden weder Prompt noch Agent geändert, Tool-Beschreibung und Schema reichten. Im Modus `model+code` wählte Qwen dagegen bei „Preis am wichtigsten“ das schnellste statt des günstigsten Angebots. Die Vorliebe hatte es selbst richtig erkannt.
 - **Für die Demo braucht es keine Weboberfläche.** Das Problem waren die stillen Wartezeiten und dass der Unterschied zwischen A und B nur im Protokoll stand. Beides löst die Terminalausgabe jetzt selbst.
+
+## Prüfung der Versuchsmodi am 25.12.2026
+
+- **Ein Modus hieß „Modell allein“, war es aber nicht immer.** Bei festen Aufpreisen (T13 bis T16) wählte in allen drei Modi das Programm. Für den Einkauf war das zuverlässig, für den Vergleich „Wer prüft?“ nicht: Vier von 20 Aufträgen hätten in jedem Modus dasselbe Ergebnis geliefert, ohne dass das Modell gewählt hätte. Aufgefallen ist es vor den Messreihen beim Abgleich mit § 2.4 der Projektbeschreibung.
+- **Eine Regel im Prompt passte nicht mehr.** „Ohne Vorliebe zählt der niedrigste Preis“ hätte das Modell bei festen Aufpreisen in die Irre geführt. Der Prompt weist jetzt auf den Aufpreis im Auftrag hin, rechnet aber nichts vor. Wie gut die Modelle damit zurechtkommen, ist noch nicht gemessen.

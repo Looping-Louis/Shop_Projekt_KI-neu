@@ -8,7 +8,7 @@ Der Agent nimmt einen Kaufauftrag in natürlicher Sprache entgegen, fragt den Sh
 |---|---|---|
 | 1. Verstehen | Modell | Der Auftrag wird zu harten Vorgaben, Vorlieben und Unklarheiten (festes JSON-Schema). Das Programm warnt, wenn eine Zahl nicht im Auftrag steht. |
 | 2. Abrufen | Modell | Das Modell ruft die MCP-Tools des Shops auf, höchstens 8 Runden. |
-| 3. Vervollständigen | Programm | Es lädt über MCP nach, was für einen vollständigen Vergleich fehlt (nur Modus `code`). |
+| 3. Vervollständigen | Programm | Es lädt über MCP nach, was für einen vollständigen Vergleich fehlt (Modi `code` und `model+code`). |
 | 4. Entscheiden | Programm | Es prüft alle Angebote gegen die harten Vorgaben und ordnet die passenden nach den Vorlieben. |
 | 5. Begründen | Modell | Es formuliert die Begründung. Das Programm gleicht sie mit den Daten ab. |
 
@@ -34,7 +34,9 @@ Der Agent nimmt einen Kaufauftrag in natürlicher Sprache entgegen, fragt den Sh
 
 In `model+code` ergänzt das Programm die MCP-Daten und berechnet die Rangfolge sowohl bei einer gültigen Empfehlung als auch bei „kein passendes Angebot“. Wählt das Modell ein gleichwertiges Angebot, bleibt seine Wahl stehen. Das Protokoll enthält die Modellentscheidung unter `attempts`, die Rangfolge unter `evaluation` und das geprüfte Ergebnis unter `result`.
 
-Nennt der Auftrag einen festen Aufpreis pro eingespartem Werktag oder pro Verbesserung der Händlerbewertung, lädt das Programm in jedem Modus die Angebote, berechnet die Rangfolge und formuliert die Begründung.
+Die Modi unterscheiden sich nur darin, wer wählt und wer prüft. In `model` und `model+code` bekommt das Modell dieselben Eingaben: den Auftrag, seine eigenen Vorgaben und die Tool-Antworten. Korrekturen des Programms an den Vorgaben sieht es nicht. Das Programm prüft gegen die Vorgaben, die das Modell verstanden hat. Einen Verständnisfehler fängt es deshalb nur in den Fällen ab, für die es eine Regel gibt, zum Beispiel bei der Farbe.
+
+Bei einem festen Aufpreis pro eingespartem Werktag oder pro Verbesserung der Händlerbewertung lädt im Modus `code` das Programm die Angebote, berechnet die Rangfolge und formuliert die Begründung. In `model` und `model+code` wählt auch hier das Modell, `model+code` prüft danach wie sonst. Ist der Aufpreis unklar, fragt das Programm in `code` und `model+code` nach. In `model` entscheidet das Modell selbst.
 
 **Der Begründungstext wird geprüft.** Verworfen wird ein Text mit Zahlen, die nicht in den Daten stehen, mit einem falschen „günstigste“ oder „schnellste“ oder mit Tagesabständen („zwei Tage länger“), weil die Modelle dabei Abstand und Richtung verwechseln. Das Modell bekommt einmal eine Rückmeldung. Danach erscheint ein Text aus dem Programm, der als solcher gekennzeichnet ist.
 
@@ -55,9 +57,9 @@ Diese Regeln muss die Sollrechnung der Versuche teilen, sonst weichen Soll und A
 - Vorlieben ergeben eine gewichtete Summe: hoch 3, mittel 2, niedrig 1. Je Kriterium bekommt das beste passende Angebot 1 Punkt, das schlechteste 0, dazwischen linear.
 - Eine ausdrückliche Regel wie „bei gleicher Händlerbewertung gewinnt der günstigere Preis“ legt eine Reihenfolge fest. Das Programm vergleicht zuerst die Bewertung. Der Gesamtpreis entscheidet bei gleicher Bewertung.
 - Ohne Vorliebe zählt der Gesamtpreis. Die Ausgabe nennt diese Annahme.
-- Bei einem festen Aufpreis pro eingespartem Werktag vergleicht das Programm in jedem Modus alle passenden Angebote über MCP. Der Vergleichswert ist der Gesamtpreis inklusive Versand plus Aufpreis mal (späteste Lieferzeit in Werktagen minus eins). Weitere Vorlieben zählen bei gleichem Vergleichswert. Angebote ohne bekannten Gesamtpreis oder Lieferzeit scheiden aus. Bei einem mehrdeutigen Betrag fragt der Agent nach. Nennt nur das Modell einen Aufpreis und spricht der Auftrag nirgends von früherer oder schnellerer Lieferung, wird der Wert mit einem Hinweis verworfen.
+- Bei einem festen Aufpreis pro eingespartem Werktag vergleicht das Programm in `code` und `model+code` alle passenden Angebote über MCP. Der Vergleichswert ist der Gesamtpreis inklusive Versand plus Aufpreis mal (späteste Lieferzeit in Werktagen minus eins). Weitere Vorlieben zählen bei gleichem Vergleichswert. Angebote ohne bekannten Gesamtpreis oder Lieferzeit scheiden aus. Bei einem mehrdeutigen Betrag fragt der Agent nach. Nennt nur das Modell einen Aufpreis und spricht der Auftrag nirgends von früherer oder schnellerer Lieferung, wird der Wert mit einem Hinweis verworfen.
 - Bei einem Aufpreis pro Bewertungsschritt ist der Vergleichswert der Gesamtpreis inklusive Versand plus Aufpreis mal (5 minus Händlerbewertung) geteilt durch den Bewertungsschritt. Gerechnet wird mit dem angegebenen Schritt, zum Beispiel 0,1 Bewertungspunkten. Angebote brauchen einen bekannten Gesamtpreis und eine Händlerbewertung. Bei unklaren Beträgen oder Schritten fragt der Agent nach.
-- Gleichstand: Gesamtpreis, Lieferzeit, Händlerbewertung, `offer_id`. Gleichwertig sind Angebote, die bei den Vorlieben und beim Gesamtpreis gleichauf liegen. Nennt der Auftrag selbst eine Regel für den Gleichstand, gilt diese.
+- Gleichstand: Gesamtpreis, Lieferzeit, Händlerbewertung, `offer_id`. Diese Reihenfolge legt nur Platz 1 fest, sie macht ein anderes Angebot nicht falsch. Gleichwertig sind Angebote mit gleich vielen Punkten bei den Vorlieben und gleichem Gesamtpreis. Ist der Gesamtpreis selbst eine Vorliebe, steckt er schon in den Punkten. Bei einem festen Aufpreis steckt er im Vergleichswert, dann muss dieser gleich sein. Nennt der Auftrag selbst eine Regel für den Gleichstand, gilt diese.
 - Ein genauer Modellname gewinnt: „Travel 20“ ist nicht „Travel 20 Pro“.
 
 ## Testreihen (für Person 5)
@@ -102,7 +104,7 @@ Das Soll schreibt der Agent erst **nach** dem Lauf als `expected_offer_id` und g
 .venv/bin/python scripts/auswertung.py laeufe/probe/*.json --orders testsatz.json   # eine Reihe
 ```
 
-Es gibt Markdown-Tabellen aus: je Modell, Temperatur, Datenquelle, Variante und Modus, je Auftragsart (wenn die Auftragsdatei `art` hat) und je Auftrag. Die Spalten sind Läufe, richtig, Modellwahl richtig, technische Fehler, mittlere Dauer, MCP-Aufrufe durch Modell und Programm und wie oft der Begründungstext vom Programm kam. „richtig“ bewertet das Endergebnis, in `model+code` also nach einer Korrektur durch das Programm. „Modellwahl richtig“ bewertet die erste Wahl des Modells davor und zählt nur Läufe, in denen das Modell gewählt hat. Je Auftrag zeigt „Ergebnisse“, wie oft welches Ergebnis kam, etwa `PB-006-A1 ×3`. Welche Läufe zusammengehören (gleicher Code, gleicher Katalog), entscheidet die Auswahl der Dateien. Läufe vor einer Katalog- oder Codeänderung gehören nicht in dieselbe Tabelle. Läufe vor dem 16.12.2026 stehen unter „Daten: nicht protokolliert“.
+Es gibt Markdown-Tabellen aus: je Modell, Temperatur, Datenquelle, Variante und Modus, je Auftragsart (wenn die Auftragsdatei `art` hat) und je Auftrag. Bei Läufen in `model+code` zeigt die Tabelle „Prüfung durch das Programm“, wie oft das Programm die Wahl des Modells bestätigt, korrigiert oder abgelehnt hat und ob das Ergebnis dadurch richtig oder falsch wurde. Die Spalten sind Läufe, richtig, Modellwahl richtig, technische Fehler, mittlere Dauer, MCP-Aufrufe durch Modell und Programm und wie oft der Begründungstext vom Programm kam. „richtig“ bewertet das Endergebnis, in `model+code` also nach einer Korrektur durch das Programm. „Modellwahl richtig“ bewertet die erste Wahl des Modells davor und zählt nur Läufe, in denen das Modell gewählt hat. Je Auftrag zeigt „Ergebnisse“, wie oft welches Ergebnis kam, etwa `PB-006-A1 ×3`. Welche Läufe zusammengehören (gleicher Code, gleicher Katalog), entscheidet die Auswahl der Dateien. Läufe vor einer Katalog- oder Codeänderung gehören nicht in dieselbe Tabelle. Läufe vor dem 16.12.2026 stehen unter „Daten: nicht protokolliert“.
 
 Die sechs Aufträge in [demo/auftraege.json](../demo/auftraege.json) wurden zum Entwickeln der Prompts und für die Vorführung benutzt. Sie ersetzen den unabhängigen Testsatz nicht.
 

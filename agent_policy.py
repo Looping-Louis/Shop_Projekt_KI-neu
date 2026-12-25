@@ -558,12 +558,9 @@ def _comparison_total(offer: Offer, policy: Policy) -> Decimal | None:
     return total
 
 
-def rank(offers: list[Offer], policy: Policy) -> list[tuple[int | float, Offer]]:
-    """Gewichtete Summe: je Kriterium 1 für den besten, 0 für den schlechtesten Wert im Feld.
+def preference_scores(offers: list[Offer], policy: Policy) -> dict[str, float]:
+    """Gewichtete Summe je Angebot: je Kriterium 1 für den besten, 0 für den schlechtesten Wert im Feld.
 
-    Eine ausdrückliche Prioritätsreihenfolge entscheidet vor den gewichteten Vorlieben.
-    Bei einem festen Aufpreis ist der Vergleichswert in Cent.
-    Verglichen wird nur unter den Angeboten, die alle harten Vorgaben erfüllen.
     Unbekannte Werte bekommen 0 Punkte.
     """
     total_weight = (sum(WEIGHTS[w] for _, w in policy.preferences) + sum(WEIGHTS[w] for _, w in policy.wishes)) or 1
@@ -585,7 +582,17 @@ def rank(offers: list[Offer], policy: Policy) -> list[tuple[int | float, Offer]]
         for offer in offers:
             if _meets(condition, offer)[0]:
                 scores[offer.offer_id] += WEIGHTS[weight]
-    ranked = [(round(scores[offer.offer_id] / total_weight, 6), offer) for offer in offers]
+    return {offer_id: round(score / total_weight, 6) for offer_id, score in scores.items()}
+
+
+def rank(offers: list[Offer], policy: Policy) -> list[tuple[int | float, Offer]]:
+    """Ordnet die Angebote, die alle harten Vorgaben erfüllen, nach den gewichteten Vorlieben.
+
+    Eine ausdrückliche Prioritätsreihenfolge entscheidet vor den gewichteten Vorlieben.
+    Bei einem festen Aufpreis ist der Vergleichswert in Cent.
+    """
+    scores = preference_scores(offers, policy)
+    ranked = [(scores[offer.offer_id], offer) for offer in offers]
     if policy.has_fixed_tradeoff:
         costs = [(cost, score, offer) for score, offer in ranked
                  if (cost := _comparison_total(offer, policy)) is not None]
