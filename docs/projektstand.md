@@ -1,149 +1,100 @@
 # Projektstand gegen die Anforderungen
 
-Stand: 16.12.2026, Code von `main` (dd6ca23) mit den Änderungen vom 16.12. (neuer Demokatalog, Bewertungsfilter, Demo-Ausgabe, Versuchswerkzeug). Grundlage sind die Projektbeschreibung (Thema 1, Abschnitte 1.4 bis 2.5), die Aufgabenverteilung für sechs Personen und die Antwort von Prof. Nanopoulos auf die Fragen des Teams.
+Stand: 25.12.2026. Grundlage sind die Projektbeschreibung (Thema 1), die Folien der Themenvorstellung und die Antwort von Prof. Nanopoulos auf die Fragen des Teams.
 
-**erfüllt** = im Repo vorhanden und geprüft, **teilweise** = vorhanden, aber mit Lücke, **offen** = fehlt im Repo.
+**Kurz:** Prototyp und Versuchsaufbau sind fertig und technisch geprüft. Die Untersuchung selbst fehlt noch: Von 462 geplanten Läufen ist keiner gemacht. Damit fehlen auch Bericht, Reflexion und Präsentation.
 
-## Ablauf Katalog → Shop → MCP → Agent
+| Begriff | Bedeutung |
+|---|---|
+| implementiert | im Repository vorhanden |
+| technisch geprüft | durch automatisierte Tests oder einen Kurzcheck bestätigt, meist mit simuliertem Sprachmodell. Sagt nichts darüber, wie gut ein echtes Modell ist |
+| empirisch untersucht | mit echten Modellen nach [versuchsplan.md](versuchsplan.md) gemessen |
 
-| Übergang | Stand | Beleg |
+## Mindestumfang (§ 2.2 und § 2.3)
+
+| Anforderung | Implementiert | Technisch geprüft | Beleg |
+|---|---|---|---|
+| Eine Kategorie, mindestens 10 Produkte mit je 2 bis 4 Angeboten, synthetisch | ja, 12 Powerbanks mit 42 Angeboten | ja | [Demokatalog](../tests/fixtures/demo_catalog.json) |
+| Bewusste Fallstricke | ja, vier Arten. „Uneinheitliche Angaben“ fehlen bewusst ([Abweichungen](#abweichungen-die-in-den-bericht-gehören)) | ja, Tabellen aus der Katalogdatei berechnet | [fallstricke.md](fallstricke.md) |
+| Website mit Produktliste und Produktseite | ja | ja | [app.py](../app.py), [test_shop.py](../tests/test_shop.py) |
+| Website und MCP-Server aus einer Datenquelle, Widersprüche erkennen | ja | ja, der Kurzcheck vergleicht alle 42 Angebote | [catalog.py](../catalog.py), [demo_check.py](../scripts/demo_check.py) |
+| Drei bis vier lesende Tools mit sorgfältigen Beschreibungen | ja, drei | ja, über den echten MCP-Client | [mcp_server.py](../mcp_server.py), [test_mcp_server.py](../tests/test_mcp_server.py) |
+| Agent nutzt nur die Schnittstelle, nie die Datenbank | ja | ja, eigener Test | [agent.py](../agent.py), [test_agent.py](../tests/test_agent.py) |
+| Empfehlung mit Begründung oder „kein passendes Angebot“ | ja | ja | [agent.md](agent.md) |
+| Sprachmodell per Konfiguration austauschbar | ja, Qwen, Llama, `gpt-6-luna` | Qwen und Llama live in den Vorstudien. **Luna noch nie live** | [agent.md](agent.md#konfiguration) |
+| Harte Bedingungen und gewichtete Vorlieben | ja | ja | [agent.md](agent.md#bewertungsregeln) |
+| Mindestens 20 Aufträge, vorab festgelegt, vier Auftragsarten, Soll berechnet | ja, 20 | ja | [testsatz.json](../testsatz.json) |
+| Jeder Auftrag läuft mehrfach | Werkzeug fertig, drei Wiederholungen | ja | [messreihen.py](../scripts/messreihen.py) |
+
+## Forschungsfragen (§ 2.4)
+
+| Frage | Implementiert | Technisch geprüft | Empirisch untersucht |
+|---|---|---|---|
+| Entscheidungsqualität, Fehlerarten, Zahlen in der Begründung | ja, Tabellen je Auftragsart und Auftrag, Tabelle „Fehlerarten“ | ja | **nein** |
+| Modellvergleich, voller Testsatz mit beiden Modellen (V1) | ja | ja, simuliert | **nein** |
+| Wer prüft die Vorgaben? Drei Modi, voller Testsatz (V2) | ja | ja, simuliert | **nein**, nur Tendenzen aus fünf Demo-Aufträgen |
+| Rolle der Schnittstelle, Variante A gegen B (V3) | ja | ja, simuliert | **nein** |
+| Zusatzfrage Manipulation (V4) | ja, neutraler, offener und getarnter Text | ja, simuliert | **nein** |
+| Zusatzfrage Kanalvergleich (V5) | ja, Website statt MCP | ja, simuliert | **nein** |
+| Zusatzfrage Formulierung (V6) | ja, Umgangssprache und Englisch | ja, simuliert | **nein** |
+| Empfehlungen, was ein Shop an der Schnittstelle bieten sollte | Gerüst in [business.md](business.md) | – | **nein**, erst nach V1 bis V6 |
+
+Die Projektbeschreibung verlangt mindestens eine Zusatzfrage, die Folien mindestens zwei. Drei decken beides ab.
+
+Was die [Vorstudien](vorstudien.md) zeigen, sind Tendenzen auf älterem Stand. Sie ersetzen keine dieser Reihen.
+
+## Lieferergebnisse und Bewertung (§ 1.5 und § 1.7)
+
+| Kriterium | Gewicht | Stand | Was fehlt |
+|---|---|---|---|
+| Untersuchung und Ergebnisse | 30 % | Aufbau fertig | alle Messreihen, Auswertung, Untersuchungsbericht |
+| Reflexion und Business-Bezug | 25 % | [Grundlage](business.md) vorhanden | Ergebnisse einsetzen, Empfehlungen ableiten, Text schreiben |
+| Prototyp und technisches Verständnis | 20 % | erfüllt | jede Person sollte die Prüfmodi und den Weg der Daten erklären können |
+| Präsentation mit Demo | 15 % | [Ablauf](demo.md) steht | Folien, neue Aufzeichnungen, Generalprobe |
+| Lernweg und Dokumentation | 10 % | [Einträge](lernweg.md) zu allen Teilen | persönliche Erfahrungen zu Daten, Website, Testsatz und Auswertung |
+
+## Lücken und ob sie vor den Messreihen zu schließen sind
+
+| Lücke | Bewertung | Vorgehen |
 |---|---|---|
-| Katalog → Shop und MCP-Server | erfüllt. Beide importieren `catalog.py` und lesen bei jeder Anfrage aus der eingestellten Quelle: auf Render MongoDB Atlas, lokal mit `CATALOG_SOURCE=json` die Demodatei. Einzelheiten unter [Datenwege](#datenwege-und-katalogzugriff) | [catalog.py](../catalog.py), [tests/test_shop.py](../tests/test_shop.py), [tests/test_mcp_server.py](../tests/test_mcp_server.py) |
-| Shop und MCP zeigen dieselben Werte | erfüllt. Der Kurzcheck vergleicht seit dem 16.12. alle Produkte und alle Angebote, und zwar Händler, Gesamtpreis, Lieferzeit, Bewertung und Verfügbarkeit. Eine absichtlich veränderte Katalogkopie hat er erkannt | [scripts/demo_check.py](../scripts/demo_check.py), [agent.md](agent.md#weitere-prüfungen) |
-| MCP → Agent | erfüllt. Der Agent importiert keine Shop-Module, ein Test sichert das ab. Für den Kanalvergleich kann er statt MCP die Website lesen, nie beides | [tests/test_agent.py](../tests/test_agent.py), [agent.md](agent.md) |
-| MongoDB Atlas | erfüllt. Am 16.12. hat das Team das Atlas-Dokument durch die neue Demodatei ersetzt (`_id` beibehalten). Danach lesend geprüft: Render-Shop und Render-MCP zeigen dieselben 12 Produkte mit 42 Angeboten, und der Render-MCP liefert Feld für Feld dieselben Angebote und Produktdetails wie die lokale Datei. Den Bewertungsfilter hat der Render-MCP erst nach dem Push des Codes | [README.md](../README.md#demokatalog-nach-atlas-übernehmen) |
+| Kostenloser Versand wird vom Programm nicht geprüft | **nicht vorher beheben.** § 2.4 verlangt, übersehene Versandkosten als Fehler zu erkennen. Das ist abgedeckt: Der Gesamtpreis enthält immer den Versand. „Nur kostenloser Versand“ ist etwas anderes und kommt in einem von 20 Aufträgen vor (T10). Dort wäre das Soll auch ohne diese Vorgabe dasselbe. Ein eigenes Feld würde Prompt und Schema für alle Aufträge ändern | als Grenze im Bericht nennen. Die Auswertung von V6 prüft, ob das Modell die Vorgabe erkannt hat |
+| Die Ausgabe nennt diese Vorgabe „Nicht prüfbar mit den Shopdaten“ | ungenau, ohne Einfluss auf Ergebnisse | in der Demo T10 nicht zeigen |
+| Luna lief noch nie live | **vor V1 klären**, vor allem ob `temperature=0` angenommen wird | erster Lauf mit `--limit 1`, nach Freigabe |
+| Regeln im Programm entstanden teils mit Blick auf den Testsatz | nicht heilbar, ohne den Testsatz zu ersetzen | als Grenze nennen ([Aussagegrenzen](versuchsplan.md#aussagegrenzen-für-alle-reihen)) |
+| Das Programm liest den Auftragstext nur auf Deutsch | bekannt, betrifft `code` und `model+code` | V6 läuft im Modus `model` |
+| A und B unterscheiden sich in vier Punkten zugleich | reicht für die Anforderung „mindestens zwei Varianten“ | Aussage auf das Bündel beschränken |
+| MCP-Server schreibt Aufrufe nicht selbst mit (Tipp im Begleitmaterial 1.5) | nicht nötig. Der Agent protokolliert jeden Aufruf mit Argumenten und Antwort | – |
+
+## Abweichungen, die in den Bericht gehören
+
+| Thema | Was gilt | Begründung |
+|---|---|---|
+| Fallstrick „uneinheitliche Angaben“ | § 2.3 nennt ihn als Beispiel, das Team hat ihn am 12.12. entfernt | Lieferzeiten sind einheitlich in Werktagen, damit das Soll eindeutig bleibt ([lernweg.md](lernweg.md#entscheidungen)) |
+| Form der Vorgaben | Der Agent bekommt nur natürliche Sprache | § 2.2 erlaubt beides |
+| Produktbilder | Die interne Aufgabenverteilung nennt sie, die Projektbeschreibung nicht | Design wird nicht bewertet |
+| Fehlende Verfügbarkeit | Ein Angebot ohne Angabe gilt als lieferbar, wenn die Lieferzeit bekannt ist | stammt vom früheren Atlas-Stand. Heute haben alle Angebote eine Angabe, die Regel greift nicht |
 
 ## Datenwege und Katalogzugriff
 
-Anlass war die Formulierung „Gemeinsamer Katalogzugriff für Website und MCP-Server“ im Kopf von `catalog.py`. Sie stammt aus der Gesamtprüfung vom 15.12. (Commit e6eaa5f), und das Team hat sie zu Recht hinterfragt. Am 16.12. wurde im Code nachverfolgt, wer seine Daten woher bekommt.
-
-| Komponente | Bekommt die Daten über | Lokal (Demo, Tests, Versuche) | Auf Render |
+| Komponente | Bekommt die Daten über | Lokal (Demo, Tests, Messreihen) | Auf Render |
 |---|---|---|---|
 | Website ([app.py](../app.py)) | `load_catalog()` bei jedem Seitenaufruf | Datei, wenn `CATALOG_SOURCE=json` | Atlas |
-| MCP-Server ([mcp_server.py](../mcp_server.py)) | `load_catalog()` bei jedem Tool-Aufruf | Datei, gestartet vom Agenten über stdio mit dessen `CATALOG_*`-Variablen | Atlas, eigener Dienst mit eigener `MONGODB_URI` (nur Variante B) |
-| Agent ([agent.py](../agent.py)) | nur die MCP-Tools | lokaler MCP-Server über stdio | Render-MCP über `--mcp-url` |
+| MCP-Server ([mcp_server.py](../mcp_server.py)) | `load_catalog()` bei jedem Tool-Aufruf | Datei, gestartet vom Agenten über stdio | Atlas, eigener Dienst, nur Variante B |
+| Agent ([agent.py](../agent.py)) | nur die MCP-Tools | lokaler MCP-Server | Render-MCP über `--mcp-url` |
+| Agent mit `--channel web` | nur die Website | lokale Website | – |
 
-**Warum ein gemeinsames Modul, und wer nutzt es?** `catalog.py` wird von Website und MCP-Server genutzt, die als getrennte Prozesse laufen, lokal wie auf Render. Gemeinsam sind der Code, also Einlesen, Prüfen, Gesamtpreis und Verfügbarkeitsregel, und die eingestellte Quelle. Eine gemeinsame Verbindung, einen gemeinsamen Prozess oder einen Zwischenspeicher gibt es nicht. So verlangt es § 2.3: „speist damit Website und MCP-Server aus einer Datenquelle, erkennt Widersprüche zwischen beiden“. Würde jede Seite die Rohdaten selbst auslegen, könnten Shop und Schnittstelle bei derselben Quelle verschiedene Preise zeigen. Der Agent nutzt das Modul nicht.
+- **Gemeinsames Modul, getrennte Prozesse.** Website und MCP-Server teilen sich den Code in `catalog.py` und die eingestellte Quelle, aber keine Verbindung und keinen Zwischenspeicher. So legen beide Preise und Verfügbarkeit gleich aus.
+- **Warum Messreihen und Demo die Datei nutzen.** Sie ist über den Commit eingefroren. Atlas kann jede Person im Team ändern, und tatsächlich wich der Stand dort am 13. und 16.12. von der Datei ab. Außerdem braucht die Demo so kein Internet.
+- **Zugangsdaten.** `CATALOG_*` und `MONGODB_*` reicht der Agent nur an den Server weiter, den er startet. Ins Protokoll kommen Quelle und Pfad, nie die `MONGODB_URI`.
+- **Render.** Am 16.12. ersetzte das Team den Atlas-Katalog durch die Demodatei. Render-Shop und Render-MCP zeigten danach dieselben 42 Angebote. Seitdem wurde das nicht erneut geprüft. Vor einer Nutzung den [Kurzcheck gegen Render](../README.md#demokatalog-nach-atlas-übernehmen) laufen lassen.
 
-**Was heißt „lokal“?** Gemeint sind zwei Dinge, die nicht voneinander abhängen.
+## Offene Aufgaben
 
-- *Der JSON-Katalog* ist eine Datei mit demselben Aufbau wie das Atlas-Dokument.
-  - **Wozu:** für Tests ohne Zugangsdaten und Netz, für die Vorführung ohne Internet und für Versuchsreihen mit eingefrorenem Datenstand. Dass das nötig ist, zeigt Atlas selbst: Der Stand dort wich am 13.12. und am 16.12. von der Datei ab.
-  - **Ohne ihn:** Jeder Testlauf bräuchte Zugangsdaten zu Atlas. Versuchsergebnisse hingen dann von einer Datenbank ab, die jede Person im Team ändern kann.
-- *Der lokal gestartete MCP-Server* ist derselbe Server wie auf Render. Der Agent startet ihn als Unterprozess und spricht über stdio mit ihm. Das ist ebenfalls MCP, nur ohne Netz.
-  - **Wozu:** Auf Render läuft nur Variante B, der Vergleich von A und B braucht also den lokalen Server. Außerdem entfällt der Kaltstart von Render (bis zu einer Minute), und die Vorführung läuft ohne Internet.
-  - **Ohne ihn:** Der A/B-Vergleich bräuchte einen zweiten Render-Dienst. Die Vorführung hinge dann von Netz und Kaltstart ab.
-- Beides lässt sich kombinieren: Der lokale MCP-Server kann mit `CATALOG_SOURCE=mongodb` auch Atlas lesen.
-
-**Bezieht der Agent seine Daten in jeder Konfiguration nur über MCP?** Ja, außer mit `--channel web`. Dann liest er für den Kanalvergleich nur die Website, ohne MCP, Datenbank oder Katalogdateien ([Web-Kanal](agent.md#web-kanal)).
-- Mit stdio und mit `--mcp-url` ruft er nur `search_products`, `get_product_details` und `get_offers` auf. Er importiert kein Shop-Modul ([Test](../tests/test_agent.py)), und seine Prompts enthalten keine Katalogdaten.
-- Die Variablen `CATALOG_*` und `MONGODB_*` reicht er nur an den Server weiter, den er startet. Ins Protokoll schreibt er seit dem 16.12. Quelle und Dateipfad, nie die `MONGODB_URI`.
-- Den Shop-Link baut er mit MCP nur als Adresse für das Publikum zusammen, er liest die Seite nicht.
-- Nur der Kurzcheck liest Shop und MCP-Server direkt, um sie zu vergleichen. Er ist ein Prüfwerkzeug, kein Teil des Agenten.
-
-**Nutzen Shop und MCP beim gewählten Start denselben Katalogstand?**
-- *Lokal* ja, wenn beide Terminals `CATALOG_SOURCE=json` gesetzt haben. Ohne `CATALOG_PATH` lesen beide dieselbe Datei, und zwar bei jeder Anfrage neu. Eine Änderung an der Datei wirkt also sofort auf beide. Fehlt die Variable in einem Terminal, liest diese Seite Atlas oder meldet einen Fehler. Das deckt der Kurzcheck auf.
-- *Auf Render* ja, wenn bei beiden Diensten dieselbe `MONGODB_URI` hinterlegt ist. Sie wird in Render von Hand eingetragen (`sync: false`). Die Prüfung nach dem Upload am 16.12. ergab Gleichstand für 12 Produkte und 42 Angebote, auch mit der lokalen Datei.
-- Läuft der lokale Agent gegen den Render-MCP, verlinkt er auf den Render-Shop und bleibt damit beim selben Stand.
-
-**Wie würde der Dozent das bewerten?**
-
-| Vorgabe | Bewertung | Beleg |
-|---|---|---|
-| § 2.2: Der Agent nutzt nur die Schnittstelle, nie die Datenbank | erfüllt | Aufbau oben, Trennungstest |
-| § 2.3: Website und MCP-Server aus einer Datenquelle, Widersprüche erkennen | erfüllt | `catalog.py`, Kurzcheck über alle Angebote, Render-Prüfung vom 16.12. |
-| § 1.4: keine echten Unternehmensdaten | erfüllt seit dem 16.12. Bis dahin standen in Atlas drei echte Namen von Unternehmen bzw. Vereinen als Händler, einer davon mit Bewertung 1,8. Diese Daten wären mit jedem Lauf auch an kommerzielle Modelle gegangen | Atlas durch die Demodatei mit erfundenen Händlern ersetzt, Render danach geprüft |
-| § 1.7: durchdachter Testaufbau, belegte Ergebnisse | teilweise. Läufe vor dem 16.12. halten die Datenquelle nicht fest. Laut Doku liefen sie mit der Datei, belegen lässt sich das nur dadurch | seit dem 16.12. `settings.data` im Protokoll, Spalte „Daten“ in der Auswertung |
-
-**Selbstkritik.** Die Formulierung vom 15.12. legte einen gemeinsamen Zugriff im Sinne einer Verbindung oder eines Dienstes nahe. Der Docstring von `catalog_source()` sagte „immer aus derselben Quelle“, das stimmt aber nur bei gleicher Umgebung. Beides ist jetzt präzisiert, ebenso die README-Überschrift. Der Kurzcheck verglich nur ein Produkt und nur Preise, und das Protokoll hielt die Datenquelle nicht fest. Beides ist behoben. In der Sache war die Änderung vom 15.12. richtig: Ein gemeinsames Modul sichert die einheitliche Auslegung, und Render liest Atlas mit dem aktuellen Format fehlerfrei.
-
-## Je Rolle
-
-### Person 1: Produktdaten
-
-| Anforderung | Stand | Beleg |
-|---|---|---|
-| Eine Kategorie, mindestens 10 Produkte mit je 2 bis 4 Angeboten | erfüllt: Powerbanks, 12 Produkte, 42 Angebote (6 × 3, 6 × 4) | [Demokatalog](../tests/fixtures/demo_catalog.json) |
-| Preis, Versand, Lieferzeit, Händlerbewertung, Merkmale | erfüllt, bei allen Angeboten vorhanden, Verfügbarkeit ebenfalls | [Demokatalog](../tests/fixtures/demo_catalog.json), [README.md](../README.md) |
-| Synthetische Daten (§ 1.4) | erfüllt, alle Händler erfunden, lokal und seit dem 16.12. auch in Atlas | [README.md](../README.md#demokatalog-nach-atlas-übernehmen) |
-| Gemeinsame Datenstruktur | erfüllt, ein verschachteltes Format für Datei und MongoDB | [README.md](../README.md) |
-| Fallstricke | teilweise. Vorhanden sind: Versandfalle bei 7 Produkten, günstigstes Angebot schlecht bewertet bei 5, zwei ausverkaufte Angebote, die sonst gewinnen würden, und ähnlich klingende Modelle. „Uneinheitliche Angaben“ nennt die Projektbeschreibung als Beispiel. Sie wurden am 12.12. bewusst entfernt, das muss im Bericht begründet werden | [fallstricke.md](fallstricke.md) |
-
-### Person 2: Website
-
-| Anforderung | Stand | Beleg |
-|---|---|---|
-| Übersicht mit Namen und Preisen, Detailseite mit Merkmalen, alle Angebote mit Versand und Lieferzeit | erfüllt | [app.py](../app.py), [templates/](../templates/), [tests/test_shop.py](../tests/test_shop.py) |
-| Produktbilder | offen. Die Aufgabenverteilung nennt Bilder, die Projektbeschreibung nicht (§ 2.2: Produktliste und Produktseite mit allen Angeboten) | – |
-| Dieselben Daten wie der MCP-Server | erfüllt | siehe Ablauf oben |
-
-### Person 3: MCP-Server
-
-| Anforderung | Stand | Beleg |
-|---|---|---|
-| Python, drei bis vier lesende Tools, sorgfältige Beschreibungen | erfüllt: `search_products`, `get_product_details`, `get_offers`, alle mit `read_only_hint` | [mcp_server.py](../mcp_server.py), [mcp_varianten.md](mcp_varianten.md) |
-| Zwei Varianten der Schnittstelle (§ 2.4) | erfüllt: A minimal, B mit Gesamtpreis, Filtern (seit dem 16.12. auch nach Händlerbewertung) und Hinweisen. Hypothesen H1 bis H4 vorab notiert | [mcp_varianten.md](mcp_varianten.md) |
-| Testen, ob die Daten stimmen | erfüllt, 37 Tests über den echten MCP-Client | [tests/test_mcp_server.py](../tests/test_mcp_server.py) |
-
-### Person 4: Agent
-
-| Anforderung | Stand | Beleg |
-|---|---|---|
-| Sprachmodell per Konfiguration austauschbar, lokal und kommerziell | Qwen und Llama lokal, `gpt-6-luna` für OpenAI konfiguriert. Luna-Live-Lauf offen. | [agent.md](agent.md#konfiguration) |
-| Auftrag in natürlicher Sprache, harte Vorgaben getrennt von gewichteten Vorlieben | erfüllt | [agent.md](agent.md#bewertungsregeln) |
-| Nur MCP, nie die Datenbank | erfüllt, per Test abgesichert | [tests/test_agent.py](../tests/test_agent.py) |
-| Empfehlung mit Begründung oder „kein passendes Angebot“ | erfüllt, Zahlen der Begründung werden mit den Daten abgeglichen | [agent.md](agent.md#entscheidungen) |
-| „Wer prüft die Vorgaben?“ (§ 2.4) | erfüllt als Werkzeug: `--mode code`, `model+code`, `model`. Laut Professor mindestens zwei Modi vergleichen, die dritte lohnt sich. Alle drei sind eingebaut und am 16.12. live gelaufen | [agent.md](agent.md#entscheidungen), [versuchsplan.md](versuchsplan.md) |
-| Demo zeigt, welche Tools der Agent aufruft und was er empfiehlt | erfüllt: erkannte Vorgaben, jeder MCP-Aufruf mit Aufrufer, Fortschritt mit Sekunden, mit `--show-offers` die gelieferten Angebote, Rangliste und Ausschlussgründe | [demo.md](demo.md) |
-
-### Person 5: Testsatz und Versuche
-
-| Anforderung | Stand | Beleg |
-|---|---|---|
-| Mindestens 20 Aufträge mit vorab berechnetem Soll: eindeutige Fälle, Zielkonflikte, Fallstricke, unerfüllbare Aufträge | erfüllt: 20 Aufträge, davon 9 Fallstrick, 5 Zielkonflikt, 3 eindeutig, 3 unerfüllbar. Bei vier der fünf Zielkonflikte (T13 bis T16, fester Aufpreis) wählt seit dem 25.12. in `model` und `model+code` das Modell, in `code` das Programm. Mit simuliertem Modell getestet, noch nicht gemessen | [testsatz.json](../testsatz.json) |
-| Jeder Auftrag mehrfach, Temperatur dokumentiert, Treffer je Auftrag | Werkzeug bereit: `--repeat`, `--runs-dir`, Temperatur und Datenquelle im Protokoll, Auswertung je Auftrag mit „Ergebnisse ×n“ | [versuchsplan.md](versuchsplan.md), [scripts/auswertung.py](../scripts/auswertung.py) |
-| Modellvergleich: voller Testsatz mit beiden Modellen (Professor) | **offen**. Für V1 sind Qwen und `gpt-6-luna` im Modus `model+code` mit insgesamt 120 Läufen vorgesehen. | [versuchsplan.md](versuchsplan.md#versuchsreihen) |
-| Prüfvarianten: mindestens zwei, ein Modell, voller Testsatz (Professor) | **offen**, geplant als V2 mit Qwen und allen drei Modi, Modellwahl begründet | [versuchsplan.md](versuchsplan.md#versuchsreihen) |
-| Mindestens zwei MCP-Varianten | **offen**, geplant als V3 (A gegen B, voller Testsatz) | [versuchsplan.md](versuchsplan.md#versuchsreihen) |
-| Mindestens eine weitere Forschungsfrage | vorbereitet: Manipulation (V4) mit offener und getarnter Anweisung, neutraler Kontrolle, Teilmenge und Auswertung. Mit simuliertem Modell getestet, Läufe **offen** | [versuchsplan.md](versuchsplan.md#v4-manipulation) |
-| Zweite weitere Forschungsfrage | vorbereitet: Kanalvergleich (V5), Website gegen MCP. Mit simuliertem Modell getestet, Läufe **offen** | [versuchsplan.md](versuchsplan.md#v5-kanalvergleich) |
-| Dritte weitere Forschungsfrage | vorbereitet: Formulierung der Aufträge (V6), Umgangssprache und Englisch gegen präzises Deutsch, Auswertung trennt Verstehen, Übertragen ins Datenformat, Abrufen und Auswählen. Mit simuliertem Modell getestet, Läufe **offen** | [versuchsplan.md](versuchsplan.md#v6-formulierung-der-aufträge) |
-
-### Person 6: Auswertung, Business-Bezug, Bericht
-
-| Anforderung | Stand | Beleg |
-|---|---|---|
-| Ergebnisse in Tabellen oder Diagrammen | Werkzeug bereit: Tabellen je Modell, Temperatur, Datenquelle, Variante und Modus, je Auftragsart und je Auftrag | [scripts/auswertung.py](../scripts/auswertung.py) |
-| Fehleranalyse | teilweise: Fehlerstellen der Entwicklungsläufe dokumentiert | [agent.md](agent.md#wo-fehler-entstanden) |
-| Modell- und Variantenvergleich, KMU-Bezug, Empfehlungen für Shop-Betreiber, Grenzen | **offen** (Grenzen des Agenten stehen in [agent.md](agent.md#grenzen)) | – |
-| Untersuchungsbericht, Reflexion | **offen** | – |
-
-### Alle
-
-| Anforderung | Stand | Beleg |
-|---|---|---|
-| Prototyp mit kurzer Anleitung | erfüllt | [README.md](../README.md), [demo.md](demo.md) |
-| Lernweg im Repo | teilweise: Einträge für MCP-Server und Agent, keine für Daten, Website, Testsatz und Auswertung | [lernweg.md](lernweg.md) |
-| Versionen festgehalten, keine API-Schlüssel im Repo | erfüllt: exakt gepinnte Pakete, `.env` in `.gitignore`, Suche nach Schlüsseln ohne Fund (16.12.2026) | [requirements.txt](../requirements.txt), [.gitignore](../.gitignore) |
-| Abschlusspräsentation mit Live-Demo | Demo vorbereitet und am 16.12.2026 mit dem neuen Katalog geprüft, Präsentation offen | [demo.md](demo.md) |
-
-## Widersprüche und Abweichungen
-
-| Thema | Was gilt wo | Vorschlag |
-|---|---|---|
-| Zahl der zusätzlichen Forschungsfragen | Projektbeschreibung § 2.4 und Aufgabenverteilung: mindestens eine. Themenvorstellung: mindestens zwei | beim Betreuer nachfragen oder vorsorglich zwei wählen |
-| Fallstrick „uneinheitliche Angaben“ | § 2.3 nennt ihn als Beispiel, das Team hat ihn am 12.12. bewusst entfernt | Begründung in den Bericht |
-| Produktbilder | Aufgabenverteilung ja, Projektbeschreibung nein | entscheiden, ob Platzhalter reichen |
-| Fehlende Verfügbarkeit | Bewertungsregel „Unbekannt heißt nicht erfüllt“. Seit dem 14.12. gilt ein Angebot ohne Verfügbarkeitsangabe aber als lieferbar, wenn die Lieferzeit bekannt ist. Seit dem Upload am 16.12. hat jedes Angebot auch in Atlas `availability`, die Regel greift nur noch bei künftigen Lücken | Regel im Bericht begründen oder zurücknehmen |
-| Fester Aufpreis pro Werktag oder Bewertungsschritt | Vom 15.12. bis 25.12. entschied in jedem Modus das Programm. Seitdem gilt das nur noch im Modus `code`, dort formuliert es auch die Begründung | ältere Läufe in `model` und `model+code` nicht mit neuen vergleichen |
-| Ergebnisse vom 12. bis 15.12. | gemessen mit dem alten Katalog (13, dann 12 Produkte, alte Händlernamen und Preise). Seit dem 16.12. sind Händler und Werte neu. Die Soll-Angebote der fünf alten Demo-Aufträge sind dieselben geblieben, nur bei „versandkosten“ sinkt der Preis von 32,90 € auf 31,90 € | Vorstudie im Bericht als solche kennzeichnen, die eigentlichen Reihen auf dem neuen Katalog fahren |
-
-## Was das Team liefern oder entscheiden muss
-
-1. **Code pushen** (Person 1 bis 3): Atlas ist seit dem 16.12. aktuell und geprüft. Erst mit dem Push hat der Render-MCP den Bewertungsfilter. Danach den Kurzcheck gegen Render wiederholen ([README](../README.md#demokatalog-nach-atlas-übernehmen)). Wer Atlas künftig ändert, ändert auch die Demodatei, sonst weichen Versuche und Render voneinander ab.
-2. **Testsatz** (Person 5): liegt seit Dezember in [testsatz.json](../testsatz.json) vor und bleibt ab dem ersten Lauf von V1 unverändert.
-3. **Forschungsfragen** (alle): Manipulation (V4), Kanalvergleich (V5) und Formulierung der Aufträge (V6) sind vorbereitet, aber noch nicht gemessen.
-4. **Versuche** (Person 5): Reihen V1 bis V6 nach [versuchsplan.md](versuchsplan.md). Kostenpflichtige Läufe mit `gpt-6-luna` erst nach Freigabe.
-5. **Auswertung, Business-Bezug, Bericht** (Person 6), mit [scripts/auswertung.py](../scripts/auswertung.py) als Ausgangspunkt.
-6. **Lernweg** (Person 1, 2, 5, 6): eigene Einträge in [lernweg.md](lernweg.md).
-7. **Präsentation** (alle), Demo nach [demo.md](demo.md).
+1. **Code committen.** Danach Code, Kataloge und Aufträge bis zum Ende der Messreihen nicht mehr ändern.
+2. **Messreihen** nach [versuchsplan.md](versuchsplan.md#messreihen-starten): 402 lokale Läufe, etwa 13 Stunden. Die 60 Läufe mit Luna erst nach Freigabe.
+3. **Von Hand auswerten:** auffällige Läufe nachlesen, bei V4 ordnen zwei Personen die Begründungen ein.
+4. **Business-Teil** in [business.md](business.md) mit Ergebnissen füllen und Empfehlungen ableiten.
+5. **Untersuchungsbericht und Reflexion** schreiben.
+6. **Lernweg:** Wer Daten, Website, Testsatz und Auswertung gebaut hat, ergänzt eigene Erfahrungen in [lernweg.md](lernweg.md).
+7. **Demo:** aus den Messreihen neue Aufzeichnungen wählen, Generalprobe nach [demo.md](demo.md).
+8. **Präsentation** erstellen.

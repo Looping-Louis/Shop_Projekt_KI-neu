@@ -12,7 +12,7 @@ Beispiele (CATALOG_SOURCE=json gesetzt, Ollama läuft):
     python agent.py --variant A --mode model+code "..."
     python agent.py --show-offers "..."      zeigt unter jedem get_offers die gelieferten Angebote
     python agent.py --channel web --mode model "..."       Website statt MCP, die Website muss laufen
-    python agent.py --orders demo/auftraege.json --repeat 3 --runs-dir laeufe/v1
+    python agent.py --orders demo/auftraege.json --repeat 3 --runs-dir laeufe/probe
     python agent.py --replay demo/aufzeichnungen/preis.json
 
 Shopdaten kommen ausschließlich über MCP, für den Kanalvergleich (--channel web) stattdessen ausschließlich über
@@ -27,6 +27,7 @@ import json
 import os
 import platform
 import re
+import subprocess
 import sys
 import textwrap
 import time
@@ -39,7 +40,7 @@ from mcp.client.stdio import stdio_client
 
 import agent_policy as rules
 import agent_web as web
-from agent_llm import Llm, LlmError, LlmSettings
+from agent_llm import Llm, LlmError, LlmSettings, model_server
 
 ROOT = Path(__file__).resolve().parent
 RUNS_DIR = ROOT / "laeufe"
@@ -50,6 +51,8 @@ MODES = ("code", "model+code", "model")
 CHANNELS = ("mcp", "web")
 MAX_ROUNDS = 8
 SEARCH_LIMIT = 50  # Obergrenze von search_products
+# Alles, was ein Ergebnis beeinflussen kann. Dokumentation, Tests, Skripte und Protokolle gehören nicht dazu.
+CODE_PATHS = (":(glob)*.py", "templates", "static", "tests/fixtures", ":(glob)testsatz*.json", "requirements.txt")
 # Nur diese Variablen bekommt der Shop-Server. Der Modellschlüssel gehört nicht dazu.
 SERVER_ENV = ("CATALOG_SOURCE", "CATALOG_PATH", "MONGODB_URI", "MONGODB_DATABASE", "MONGODB_COLLECTION")
 
@@ -58,11 +61,11 @@ RECOMMENDATION, NO_MATCH, REJECTED, CLARIFICATION, ERROR = (
 
 
 class AgentError(Exception):
-    """Technischer Fehler mit Angabe der Stelle, an der er entstanden ist."""
+    """Technischer Fehler mit Angabe der Stelle, an der er entstanden ist. outage: Der Shop war nicht erreichbar."""
 
-    def __init__(self, stage: str, message: str):
+    def __init__(self, stage: str, message: str, outage: bool = False):
         super().__init__(message)
-        self.stage = stage
+        self.stage, self.outage = stage, outage
 
 
 # ---------------------------------------------------------------------------
@@ -189,7 +192,7 @@ class Shop:
         try:
             result = await self.client.call_tool(name, arguments)
         except Exception as error:
-            raise AgentError(f"{self.channel}_aufruf", f"Der Shop antwortet nicht auf {name}: {error}")
+            raise AgentError(f"{self.channel}_aufruf", f"Der Shop antwortet nicht auf {name}: {error}", outage=True)
         text = "\n".join(part.text for part in result.content if hasattr(part, "text"))
         data = result.structured_content
         call = {"caller": caller, "tool": name, "arguments": arguments, "ok": not result.is_error,
@@ -550,6 +553,26 @@ def data_settings(mcp_url: str | None, website: str | None = None) -> dict:
             "catalog_path": os.environ.get("CATALOG_PATH") if source == "json" else None}
 
 
+def library_versions() -> dict:
+    return {"python": platform.python_version(),
+            **{name: importlib.metadata.version(name) for name in ("mcp", "openai")}}
+
+
+def code_state() -> dict:
+    """Letzter Commit, der Code oder Daten geändert hat, und ob es dort uncommittete Änderungen gibt.
+
+    Commits, die nur Dokumentation oder Protokolle betreffen, ändern den Wert nicht. Ohne Git ist er unbekannt.
+    """
+    def git(*arguments: str) -> str:
+        return subprocess.run(["git", "-C", str(ROOT), *arguments, "--", *CODE_PATHS],
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    try:
+        return {"code": git("log", "-1", "--format=%H")[:10] or None, "code_changed": bool(git("status", "--porcelain"))}
+    except (OSError, subprocess.CalledProcessError):
+        return {"code": None, "code_changed": None}
+
+
 async def run_order(order: str, llm: Llm, target, *, variant: str | None, mode: str = "code",
                     max_rounds: int = MAX_ROUNDS, on_event=None, data: dict | None = None) -> dict:
     """Bearbeitet einen Auftrag und gibt das vollständige Laufprotokoll als dict zurück.
@@ -567,8 +590,7 @@ async def run_order(order: str, llm: Llm, target, *, variant: str | None, mode: 
         "format": 1, "started_at": datetime.now().astimezone().isoformat(timespec="seconds"), "order": order,
         "settings": {"channel": channel, "variant": variant, "mode": mode, "max_rounds": max_rounds,
                      "llm": llm.settings.to_dict(), "data": data},
-        "versions": {"python": platform.python_version(),
-                     **{name: importlib.metadata.version(name) for name in ("mcp", "openai")}},
+        "versions": library_versions(),
         "policy": None, "policy_raw": None, "stages": [], "tool_calls": [], "evaluation": None, "attempts": None,
         "result": {"status": ERROR, "offer": None, "hint": None}, "answer": None, "error": None,
     }
@@ -663,11 +685,12 @@ async def run_order(order: str, llm: Llm, target, *, variant: str | None, mode: 
     except Exception as error:
         detail = error.exceptions[0] if isinstance(error, BaseExceptionGroup) else error
         failure = failure or AgentError(f"{channel}_verbindung" if shop is None else stage,
-                                        f"{type(detail).__name__}: {detail}")
+                                        f"{type(detail).__name__}: {detail}", outage=shop is None)
     if failure is not None:
         run["result"] = {"status": ERROR, "offer": None, "hint": None}
         run["answer"] = None
-        run["error"] = {"stage": getattr(failure, "stage", f"sprachmodell ({stage})"), "message": str(failure)}
+        run["error"] = {"stage": getattr(failure, "stage", f"sprachmodell ({stage})"), "message": str(failure),
+                        "outage": failure.outage}
     run["tool_calls"] = shop.calls if shop else []
     run["llm_calls"] = list(llm.calls)
     run["seconds"] = round(time.perf_counter() - start, 2)
@@ -989,6 +1012,7 @@ async def execute(order: str, args: argparse.Namespace, name: str = "lauf", quie
     folder.mkdir(parents=True, exist_ok=True)
     on_web = args.channel == "web"
     printer = None if quiet else functools.partial(print_live, show_offers=args.show_offers, channel=args.channel)
+    code = code_state()  # vor dem Lauf, damit eine Änderung währenddessen nicht dazuzählt
     # Das Log des Shop-Servers landet in einer Datei, damit die Vorführung lesbar bleibt.
     async with aclosing(Llm(LlmSettings.from_env(args.model))) as llm:
         with nullcontext() if on_web else (folder / "mcp_server.log").open("a", encoding="utf-8") as log:
@@ -996,6 +1020,7 @@ async def execute(order: str, args: argparse.Namespace, name: str = "lauf", quie
             run = await run_order(order, llm, target, variant=None if on_web else args.variant,
                                   mode=args.mode, max_rounds=args.max_rounds, on_event=printer,
                                   data=data_settings(args.mcp_url, args.shop_url if on_web else None))
+    run.setdefault("versions", {}).update({"system": platform.platform(), **code, **model_server(llm.settings)})
     run["order_id"] = name
     run.update(extra or {})  # z. B. das Soll. Es kommt erst nach dem Lauf dazu, der Agent sieht es nie.
     path = save_run(run, name, folder)
@@ -1006,26 +1031,30 @@ async def execute(order: str, args: argparse.Namespace, name: str = "lauf", quie
     return run
 
 
+async def execute_item(item: dict, number: int, args: argparse.Namespace) -> dict:
+    """Ein Lauf zu einem Eintrag der Auftragsdatei, mit Soll im Protokoll und einer Zeile Ausgabe."""
+    expected = {key: item[key] for key in ("expected_offer_id", "equivalent_offer_ids") if key in item}
+    accepted = expected_outcomes(item)
+    run = await execute(item["order"], args, name=item["id"], quiet=True, extra=expected)
+    if not args.json:
+        got, offer = outcome(run), run["result"]["offer"]
+        verdict = "" if not accepted else "OK" if got in accepted else f"ABWEICHUNG, Soll {' oder '.join(accepted)}"
+        seller = ""
+        if run["result"]["status"] == RECOMMENDATION and offer:
+            seller = f"  Händler: {offer.get('seller') or 'keine Angabe'}"
+        print(f"{item['id']:<24} {number}/{args.repeat}  {got:<26} {run['seconds']:>6.1f} s{seller}  {verdict}", flush=True)
+    return run
+
+
 async def execute_batch(args: argparse.Namespace) -> int:
     orders, errors, checked, correct = json.loads(args.orders.read_text(encoding="utf-8")), 0, 0, 0
     for item in orders:
-        expected = {key: item[key] for key in ("expected_offer_id", "equivalent_offer_ids") if key in item}
         accepted = expected_outcomes(item)
         for number in range(1, args.repeat + 1):
-            run = await execute(item["order"], args, name=item["id"], quiet=True, extra=expected)
-            got = outcome(run)
+            run = await execute_item(item, number, args)
             errors += run["result"]["status"] == ERROR
-            verdict = ""
             if accepted:
-                checked, correct = checked + 1, correct + (got in accepted)
-                verdict = "OK" if got in accepted else f"ABWEICHUNG, Soll {' oder '.join(accepted)}"
-            if not args.json:
-                offer = run["result"]["offer"]
-                seller = ""
-                if run["result"]["status"] == RECOMMENDATION and offer:
-                    seller = f"  Händler: {offer.get('seller') or 'keine Angabe'}"
-                print(f"{item['id']:<24} {number}/{args.repeat}  {got:<26} {run['seconds']:>6.1f} s"
-                      f"{seller}  {verdict}", flush=True)
+                checked, correct = checked + 1, correct + (outcome(run) in accepted)
     if checked and not args.json:
         print(f"\n{correct} von {checked} Läufen wie erwartet, {errors} technische Fehler "
               f"({'Website ohne MCP' if args.channel == 'web' else f'Variante {args.variant}'}, Modus {args.mode}).")

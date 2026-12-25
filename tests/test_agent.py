@@ -24,6 +24,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+import httpx2
+import openai
 from mcp import Client
 from werkzeug.serving import make_server
 
@@ -934,6 +936,26 @@ class ErrorTest(AgentTestCase):
         run = await agent.run_order("x", FakeLlm(self.policy), "http://127.0.0.1:9/mcp", variant="B")
         self.assertEqual((run["result"]["status"], run["error"]["stage"]), (agent.ERROR, "mcp_verbindung"))
 
+    async def test_outages_are_marked_and_provider_details_stay_out(self):
+        request = httpx2.Request("POST", "http://127.0.0.1:9/v1")
+        for status, outage in ((401, True), (403, True), (429, True), (404, True), (503, True), (400, False), (500, False)):
+            llm = Llm(LlmSettings("http://127.0.0.1:9/v1", "x", 0, None, None, 2))
+            error = openai.APIStatusError("Text vom Anbieter sk-abc", response=httpx2.Response(status, request=request), body=None)
+            with self.subTest(status=status), patch.object(llm._client.chat.completions, "create", AsyncMock(side_effect=error)):
+                run = await self.run_agent(llm)
+                self.assertEqual(run["error"]["outage"], outage)
+                self.assertIn(str(status), run["error"]["message"])
+                if status in (401, 403, 429):
+                    self.assertNotIn("Anbieter sk-abc", json.dumps(run))
+            await llm.aclose()
+        # Ein Zeitlimit kann am Modell liegen und zählt deshalb als Ergebnis des Laufs.
+        llm = Llm(LlmSettings("http://127.0.0.1:9/v1", "x", 0, None, None, 2))
+        with patch.object(llm._client.chat.completions, "create", AsyncMock(side_effect=openai.APITimeoutError(request))):
+            self.assertFalse((await self.run_agent(llm))["error"]["outage"])
+        await llm.aclose()
+        run = await agent.run_order("x", FakeLlm(self.policy), "http://127.0.0.1:9/mcp", variant="B")
+        self.assertTrue(run["error"]["outage"])
+
     async def test_cut_off_answer_is_a_technical_error(self):
         # Lauf 2, T02: qwen3.5:9b schrieb beim Abrufen endlos weiter, bis das Zeitlimit von 1800 s ablief.
         llm = Llm(LlmSettings("http://127.0.0.1:9/v1", "x", 0, None, None, 2, max_tokens=50))
@@ -1018,6 +1040,31 @@ class BatchTest(unittest.TestCase):
         self.assertEqual((saved["expected_offer_id"], saved["equivalent_offer_ids"]), ("PB-005-A2", ["PB-006-A1"]))
         self.assertIn("Händler: Testhändler", output.getvalue())
         self.assertIn("1 von 1 Läufen wie erwartet", output.getvalue())
+
+
+class CodeStateTest(unittest.TestCase):
+    def test_only_code_and_data_change_the_state(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(agent, "ROOT", Path(directory)):
+            self.assertEqual(agent.code_state(), {"code": None, "code_changed": None})
+
+            def commit(path: str) -> None:
+                (Path(directory) / path).parent.mkdir(parents=True, exist_ok=True)
+                (Path(directory) / path).write_text("x" * len(list(Path(directory).rglob("*"))), encoding="utf-8")
+                for command in (["add", "."], ["-c", "user.name=t", "-c", "user.email=t@example.org",
+                                               "-c", "commit.gpgsign=false", "commit", "-qm", path]):
+                    subprocess.run(["git", "-C", directory, *command], check=True, capture_output=True)
+
+            subprocess.run(["git", "init", "-q", directory], check=True, capture_output=True)
+            commit("agent.py")
+            state = agent.code_state()
+            for path in ("docs/a.md", "ergebnisse/qwen/v1/lauf.json", "scripts/auswertung.py", "tests/test_agent.py"):
+                commit(path)
+            self.assertEqual(agent.code_state(), state)
+            (Path(directory) / "testsatz.json").write_text("[]", encoding="utf-8")
+            self.assertEqual(agent.code_state(), {**state, "code_changed": True})
+            commit("tests/fixtures/demo_catalog.json")
+            self.assertNotEqual(agent.code_state()["code"], state["code"])
+            self.assertFalse(agent.code_state()["code_changed"])
 
 
 class DataSettingsTest(unittest.TestCase):

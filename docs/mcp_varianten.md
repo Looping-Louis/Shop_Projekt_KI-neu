@@ -49,10 +49,10 @@ Seit dem 16.12.2026 hat B auch einen Bewertungsfilter `min_seller_rating`. Er is
  "offers_total": 4, "offers_returned": 1, "offers": [{"offer_id": "PB-012-A3", ...}]}
 ```
 
-In A bekommt der Agent alle vier Angebote ohne Gesamtpreis und muss die Bewertung selbst prüfen. Im Modus `code` lädt das Programm bei einer gefilterten Antwort die vollständige Liste nach, damit es die ausgeschlossenen Angebote mit Grund nennen kann. Ob ein Modell den Filter nutzt, entscheidet das Modell. Qwen nutzte ihn am 16.12. in B bei allen Läufen dieses Falls ([agent.md](agent.md#weitere-prüfungen)).
+In A bekommt der Agent alle vier Angebote ohne Gesamtpreis und muss die Bewertung selbst prüfen. Im Modus `code` lädt das Programm bei einer gefilterten Antwort die vollständige Liste nach, damit es die ausgeschlossenen Angebote mit Grund nennen kann. Ob ein Modell den Filter nutzt, entscheidet das Modell. Qwen nutzte ihn am 16.12. in B bei allen Läufen dieses Falls ([vorstudien.md](vorstudien.md#weitere-prüfungen)).
 
 Die Hypothesen H1 bis H4 und die Variante A sind unverändert. Läufe vor dem 16.12. kannten den Bewertungsfilter nicht. Sie gehören nicht in dieselbe Auswertung wie neuere Läufe mit Variante B.
 
 ## Hinweis zur Auswertung
 
-A und B unterscheiden sich in vier Punkten gleichzeitig. Ein Gesamtunterschied lässt sich deshalb nur dem Bündel zuschreiben. Den einzelnen Punkten kommt man über die Fragen des Testsatzes näher: Fragen zum günstigsten Angebot (Fallstrick 1 in [fallstricke.md](fallstricke.md)) betreffen vor allem H2, Fragen zu ähnlich klingenden Modellen (Fallstrick 2) vor allem H1, Fragen mit Preis- oder Lieferzeitgrenze vor allem H3. Soll ein einzelner Punkt sauber isoliert werden, lässt sich eine weitere Variante (z. B. „B ohne Gesamtpreis“) als zusätzliche `register_variant_…`-Funktion ergänzen, ohne Datenschicht oder Fachlogik zu ändern.
+A und B unterscheiden sich in vier Punkten gleichzeitig. Ein Gesamtunterschied lässt sich deshalb nur dem Bündel zuschreiben. Den einzelnen Punkten kommt man über die Fragen des Testsatzes näher: Fragen zum günstigsten Angebot (Fallstrick 1 in [fallstricke.md](fallstricke.md)) betreffen vor allem H2, Fragen zu ähnlich klingenden Modellen (Fallstrick 4) vor allem H1, Fragen mit Preis- oder Lieferzeitgrenze vor allem H3. Soll ein einzelner Punkt sauber isoliert werden, lässt sich eine weitere Variante (z. B. „B ohne Gesamtpreis“) als zusätzliche `register_variant_…`-Funktion ergänzen, ohne Datenschicht oder Fachlogik zu ändern.

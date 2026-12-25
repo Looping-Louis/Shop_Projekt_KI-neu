@@ -1,12 +1,39 @@
-# Lernweg: MCP-Server für den Powerbank-Shop
+# Lernweg
 
-Kurze Einträge zu Entscheidungen, Alternativen und Überraschungen. Stand: 12.12.2026.
+Kurze Einträge zu Entscheidungen, Alternativen und Überraschungen, in der Reihenfolge des Projekts. Jeder Eintrag gibt den Stand seines Datums wieder. Was heute gilt, steht in [agent.md](agent.md) und [projektstand.md](projektstand.md).
+
+| Teil | Zeitraum | Herkunft |
+|---|---|---|
+| [Shop, Daten und Atlas](#shop-daten-und-atlas) | ab 9.12. | am 25.12. aus der Git-Historie zusammengestellt |
+| [MCP-Server](#mcp-server) | 12.12. | laufend notiert |
+| [KI-Einkaufsagent](#ki-einkaufsagent) | 13. bis 25.12. | laufend notiert |
+| [Testsatz, Regeln und Modelle](#testsatz-regeln-und-modelle) | 17. bis 21.12. | am 25.12. aus der Git-Historie zusammengestellt |
+
+# Shop, Daten und Atlas
+
+Zusammengestellt aus Commits und Änderungen, nicht aus Notizen. Beweggründe stehen nur da, wo Commit oder Dokumentation sie nennen. **Ergänzen sollten die Beteiligten:** Welche Alternativen gab es, was hat überrascht?
+
+| Datum | Commit | Was geschah |
+|---|---|---|
+| 9.12. | `74d593d` | Flask-Shop mit Übersicht, Produktseite, Katalogmodul und Tests. Katalog als JSON-Datei |
+| 9.12. | `1d3875d` | Shop als kostenloser Dienst auf Render |
+| 10.12. | `bb19977` | Katalog kommt aus MongoDB Atlas statt aus der Datei |
+| 11.12. | `a2a08a8` | Produktansicht und Fehlerseite überarbeitet |
+| 12.12. | `5d30b95` | Der Katalog lässt sich wieder auch aus einer JSON-Datei lesen, wählbar über `CATALOG_SOURCE` |
+| 12.12. | `807eef0`, `445643b` | zusätzliche Fallstricke ergänzt und am selben Tag wieder entfernt, Gründe unter [Entscheidungen](#entscheidungen) |
+| 14.12. | `da83be0` | Ein Angebot ohne Verfügbarkeitsangabe gilt als lieferbar, wenn die Lieferzeit bekannt ist. Der Atlas-Katalog kannte das Feld damals nicht |
+| 14.12. | `5ffbd3e` | MCP-Server als eigener Dienst auf Render |
+| 16.12. | `d77e6c1`, `4e031fd` | Atlas-Katalog und synthetische Demodaten getrennt, danach neue Händler und Werte für unterscheidbare Testfälle |
+
+# MCP-Server
+
+Stand: 12.12.2026.
 
 ## Verwendete Versionen
 
 | Komponente | Version | Hinweis |
 |---|---|---|
-| Python | 3.13.7 (lokal getestet) | README verlangt ab 3.10 |
+| Python | 3.13.7 (auf dem Rechner, auf dem der Server entstand) | README verlangt ab 3.10. Der Agent wurde mit 3.12.16 entwickelt |
 | mcp (offizielles Python-SDK) | 2.3.0 | exakt gepinnt in `requirements.txt` |
 | Flask | 3.1.3 | vorher `>=3.1,<4`, jetzt exakt gepinnt |
 | pymongo | 4.20.3 | vorher `pymongo[srv]`; das Extra gibt es in 4.20 nicht mehr, dnspython ist jetzt direkte Abhängigkeit |
@@ -33,7 +60,7 @@ Kurze Einträge zu Entscheidungen, Alternativen und Überraschungen. Stand: 12.1
 - Die Website zeigt jetzt auch die Verfügbarkeit, und „ab … inkl. Versand“ zählt nur lieferbare Angebote. Sonst würden Website und MCP-Server sich widersprechen.
 
 **Keine zusätzlichen Fallstricke (Entscheidung 12.12.2026).** Zuerst hatte ich per Skript mit festem Seed weitere Fallstricke in die Daten eingebaut: Lieferzeit als uneinheitlicher Freitext („48h“, „2-3 Tage“), ein Angebot mit sehr hohem Versand, ein Produkt ohne Angebote und ausverkaufte Angebote. Das haben wir wieder entfernt. Die Daten bleiben beim Teamstand, und die Lieferzeit wird nicht als Freitext behandelt. Folgen:
-- Die Originaldaten enthalten weiterhin zwei Arten von Stolperstellen, nämlich „niedrigster Artikelpreis ≠ günstigster Gesamtpreis“ bei 9 von 12 Produkten und ähnlich klingende Modelle ([fallstricke.md](fallstricke.md)).
+- Die Originaldaten enthalten weiterhin zwei Arten von Stolperstellen, nämlich „niedrigster Artikelpreis ≠ günstigster Gesamtpreis“ bei 9 von 12 Produkten und ähnlich klingende Modelle. Das war der Stand vom 12.12. Seit dem neuen Katalog vom 16.12. sind es 7 von 12 Produkten und vier Arten ([fallstricke.md](fallstricke.md)).
 - Der Variantenunterschied „Lieferzeit als Freitext vs. einheitlich in Tagen“ entfällt. A und B unterscheiden sich jetzt in vier statt fünf Punkten, die Lieferzeit ist in beiden gleich.
 - Server und Website können ausverkaufte Angebote und Produkte ohne Angebote trotzdem verarbeiten. Getestet wird das mit einem kleinen synthetischen Testkatalog, nicht mit den echten Daten.
 
@@ -66,13 +93,13 @@ Kurze Einträge zu Entscheidungen, Alternativen und Überraschungen. Stand: 12.1
 - Den MCP Inspector habe ich nicht selbst bedient (er braucht Node/npx und eine Browser-Oberfläche). Der Aufruf steht in der README.
 - MongoDB als Quelle konnte ich nicht gegen Atlas testen, weil ich keine Zugangsdaten habe. Der Mongo-Pfad ist unverändert und durch die bestehenden Shop-Tests (Fake-Collection) abgedeckt.
 
-# Lernweg: KI-Einkaufsagent
+# KI-Einkaufsagent
 
-Entscheidungen und Ergebnisse stehen ausführlich in [agent.md](agent.md). Hier nur, was unterwegs überrascht hat. Stand: 16.12.2026.
+Entscheidungen stehen ausführlich in [agent.md](agent.md), Läufe in [vorstudien.md](vorstudien.md). Hier nur, was unterwegs überrascht hat.
 
 ## Verwendete Versionen
 
-| Komponente | Version | Hinweis |
+| Komponente | Version (Stand 16.12.2026) | Hinweis |
 |---|---|---|
 | Python | 3.12.16 | macOS 27, Apple M4, 24 GB |
 | mcp | 2.3.0 | Client aus demselben SDK wie der Server |
@@ -131,3 +158,30 @@ Entscheidungen und Ergebnisse stehen ausführlich in [agent.md](agent.md). Hier 
 - **Ein richtiges Ergebnis heißt nicht richtig verstanden.** Beim unerfüllbaren T20 kann „kein passendes Angebot“ auch dann herauskommen, wenn eine Vorgabe verloren ging. Die Auswertung vergleicht deshalb die Vorgaben selbst und nicht nur das Ergebnis.
 - **Verstanden heißt nicht richtig eingetragen.** „white“ statt „Weiß“ ist kein Sprachproblem, passt aber nicht zum Katalog. Die erste Fassung der Auswertung zählte das als Verständnisfehler, jetzt ist es eine eigene Stufe.
 - **Ein ausgefülltes Feld ist noch keine richtige Angabe.** Beim kostenlosen Versand (T10) reichte der Auswertung zuerst irgendein Eintrag. Jetzt prüft sie, ob wirklich kostenloser Versand gemeint ist.
+
+## Vorbereitung der Messreihen am 25.12.2026
+
+- **Der erste Start einer Messreihe brachte 20 leere Protokolle.** Am 18.12. lief `agent.py --orders`, während Ollama nicht erreichbar war, und arbeitete trotzdem alle Aufträge ab. Jetzt hält eine Reihe bei einem Ausfall an und lässt sich fortsetzen. Ein Ausfall zählt nicht als Fehler des Modells, ein Zeitlimit schon.
+- **Ein Ergebnis ohne Beleg ist keins.** Von zwei Läufen über den Testsatz war „je 18 von 20“ notiert. Das Archiv des ersten ist beschädigt, die Protokolle des zweiten fehlen. Die Zahl steht jetzt nur noch als unbelegt in den [Vorstudien](vorstudien.md#läufe-mit-dem-testsatz-am-18122026). Messreihen kommen künftig als einzelne Dateien ins Repository.
+- **„Gleicher Code“ musste das Protokoll selbst wissen.** Bisher stand der Commit nur auf dem Papier. Jeder Lauf hält ihn jetzt fest, und zwar den letzten, der Code oder Daten geändert hat. Sonst hätte schon das Committen der ersten Ergebnisse wie ein neuer Stand ausgesehen.
+- **Gleicher Code heißt nicht gleiche Bedingungen.** Weil Läufe aus V1 und V2 auch für V3 bis V6 zählen, müssen Modellstand, Kontext und Einstellungen über alle Reihen gleich sein. Zuerst verglich das Skript zwischen den Reihen nur den Codestand. Ein Update von Ollama zwischen zwei Nächten wäre nicht aufgefallen.
+- **Fehlermeldungen können Geheimnisse enthalten.** Bei einem falschen Schlüssel kann die Meldung des Anbieters Teile davon oder die Organisation nennen. Das Protokoll enthält deshalb bei 401, 403 und 429 nur einen eigenen Text.
+
+# Testsatz, Regeln und Modelle
+
+Zusammengestellt aus Commits und Änderungen. **Ergänzen sollten die Beteiligten:** Wie entstanden die Aufträge, was fiel beim Auswerten auf?
+
+| Datum | Commit | Was geschah |
+|---|---|---|
+| 15.12. | `1874ffc` | Fester Aufpreis pro früherem Werktag, vom Programm gerechnet |
+| 17.12. | `3a1184a` | Testsatz mit 20 Aufträgen angelegt |
+| 17.12. | `7b74ee5` | Soll und Auftragsart ergänzt, Werte in T07, T15 und T16 geändert |
+| 17.12. | `defa0f6`, `3c3cfd4` | `model+code` prüft auch die Rangfolge und nicht nur die Pflichtvorgaben |
+| 17.12. | `972bcda`, `0064d14` | Regeln bei Gleichstand und Aufpreis für bessere Händlerbewertung |
+| 17.12. | `c955444` | Gleichwertige Angebote zählen als richtig (T09) |
+| 18.12. | `0edc495` | Farbe vor „Powerbank“ ist Pflicht, Antwortlänge begrenzt. Anlass waren Läufe über den Testsatz |
+| 20.12. | `672aad0`, `090c19a` | Ordner für Ergebnisse angelegt, Archiv des ersten Laufs entfernt |
+| 21.12. | `2901300` | `gpt-6-luna` ersetzt `gpt-4o-mini`. Luna braucht für Tool-Aufrufe `reasoning_effort=none` |
+| 21.12. | `692efbe` | Erster Aufbau des Manipulationsversuchs |
+
+**Rückblick:** Mehrere Regeln entstanden, nachdem der Testsatz feststand oder schon gelaufen war. Für den Prototyp war das sinnvoll. Für die Untersuchung heißt es: Ein gutes Ergebnis im Modus `code` belegt nur diese Auftragsarten ([Aussagegrenzen](versuchsplan.md#aussagegrenzen-für-alle-reihen)).

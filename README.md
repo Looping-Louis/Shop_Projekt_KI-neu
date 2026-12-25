@@ -4,6 +4,21 @@ Der Shop für das DHBW-Projekt zeigt den gemeinsamen Produktkatalog und vergleic
 
 **MongoDB Atlas ist die Datenquelle für den veröffentlichten Shop und den MCP-Server auf Render.** Der Agent ruft die Angebote über den konfigurierten MCP-Server ab.
 
+**Einstieg:** [Projektstand](docs/projektstand.md) zeigt, was fertig ist und was fehlt. [Vorführung](docs/demo.md) führt durch die Demo.
+
+| Ordner oder Datei | Inhalt |
+|---|---|
+| `app.py`, `templates/`, `static/` | Website des Shops |
+| `catalog.py` | Katalog lesen, für Website und MCP-Server |
+| `mcp_server.py`, `mcp_tools.py` | MCP-Schnittstelle in zwei Varianten |
+| `agent.py`, `agent_policy.py`, `agent_llm.py`, `agent_web.py` | Einkaufsagent: Ablauf, Vorgaben, Sprachmodell, Web-Kanal |
+| `testsatz*.json` | Aufträge für die Messreihen |
+| `scripts/` | Messreihen, Auswertung, Kurzcheck, MCP-Testclient |
+| `ergebnisse/` | Protokolle der Messreihen |
+| `demo/` | Aufträge und Aufzeichnungen für die Vorführung |
+| `tests/` | automatisierte Tests und Kataloge |
+| `docs/` | [Dokumentation](#dokumentation) |
+
 ## Lokal mit Demodaten starten
 
 Im Projektverzeichnis mit Python ab Version 3.10 ausführen.
@@ -61,7 +76,7 @@ MCP_URL=https://projekt-nano-powerbank-mcp.onrender.com/mcp SHOP_URL=https://sho
   .venv/bin/python scripts/demo_check.py --no-model
 ```
 
-Er muss 12 Produkte und 42 Angebote melden. Den Bewertungsfilter von Variante B (`min_seller_rating`) hat der Render-MCP erst nach dem Push des Codes.
+Er muss 12 Produkte und 42 Angebote melden. Zuletzt geprüft am 16.12.2026.
 
 Das folgende Beispiel zeigt ein Produkt mit zwei Angeboten.
 
@@ -100,7 +115,7 @@ Das folgende Beispiel zeigt ein Produkt mit zwei Angeboten.
 }
 ```
 
-Andere Formate liest `catalog.py` nicht. Das frühere Format mit einer separaten `offers`-Liste nutzten nur noch Tests und wurde am 15.12.2026 entfernt.
+Andere Formate liest `catalog.py` nicht.
 
 ## Katalogmodul
 
@@ -209,18 +224,14 @@ export CATALOG_SOURCE=json
 .venv/bin/python agent.py "Nuvora Slim 10, höchstens 27 Euro, in 4 Werktagen, der Preis ist am wichtigsten"
 .venv/bin/python agent.py                                  # Dialog
 .venv/bin/python agent.py --show-offers "..."              # zeigt zusätzlich, welche Angebote jedes get_offers lieferte
-.venv/bin/python agent.py --orders demo/auftraege.json --repeat 3   # Testreihe mit Protokollen in laeufe/
-.venv/bin/python agent.py --orders demo/auftraege.json --runs-dir laeufe/probe   # eigener Ordner je Versuchsreihe
-.venv/bin/python scripts/auswertung.py                     # Protokolle als Tabellen (Läufe, richtig, Fehler, Dauer)
+.venv/bin/python agent.py --orders demo/auftraege.json --runs-dir laeufe/probe   # mehrere Aufträge, Protokolle in laeufe/probe
+.venv/bin/python scripts/auswertung.py laeufe/probe/*.json                      # Protokolle als Tabellen
+.venv/bin/python scripts/messreihen.py status              # Messreihen V1 bis V6, siehe Versuchsplan
 ```
 
 Den MCP-Server startet der Agent selbst. Mit `--variant A|B` wählt man die Schnittstelle, mit `--mode code|model+code|model`, wer die Vorgaben prüft. Mit `--channel web --mode model` liest der Agent statt der MCP-Tools nur die Website ([Kanalvergleich](docs/versuchsplan.md#v5-kanalvergleich)).
 
 Für OpenAI nutzt der Agent `gpt-6-luna` über Chat Completions. Er setzt `reasoning_effort="none"`, damit Luna die Shop-Funktionen aufrufen kann. [OpenAI-Konfiguration](docs/agent.md#openai-statt-ollama)
-
-- [docs/demo.md](docs/demo.md): Startfolge und Ablauf der Vorführung
-- [docs/agent.md](docs/agent.md): Aufbau, Regeln, Laufprotokoll, Testergebnisse und Grenzen
-- [docs/versuchsplan.md](docs/versuchsplan.md): Versuchsreihen für den Bericht, mit Befehlen, Laufzahlen und Dauer
 
 ## Tests
 
@@ -234,13 +245,18 @@ Die Tests setzen ihre Datenquelle selbst und laufen deshalb unabhängig davon, o
 - Die MCP-Tests prüfen beide Varianten über den In-Memory-Client des SDK mit dem lokalen Demokatalog. Für Sonderfälle wie „ausverkauft“ und „ohne Angebote“ verwenden sie zusätzliche Testdaten. [MCP-Tests](tests/test_mcp_server.py)
 - Agenten-Tests ([tests/test_agent.py](tests/test_agent.py)): derselbe echte Server und für den Web-Kanal die echte Website auf einem lokalen Port, aber ein simuliertes Sprachmodell.
 - [tests/test_auswertung.py](tests/test_auswertung.py): das Auswertungsskript mit künstlichen Protokollen.
+- [tests/test_messreihen.py](tests/test_messreihen.py): Starten, Unterbrechen und Fortsetzen der Messreihen mit simuliertem Modell.
 
-## Weitere Dokumentation
+## Dokumentation
 
-- [docs/projektstand.md](docs/projektstand.md): Anforderungen je Rolle, was erfüllt ist und was fehlt
-- [docs/agent.md](docs/agent.md): KI-Einkaufsagent
-- [docs/demo.md](docs/demo.md): Vorführung
-- [docs/versuchsplan.md](docs/versuchsplan.md): Versuchsreihen nach der Antwort von Prof. Nanopoulos
-- [docs/mcp_varianten.md](docs/mcp_varianten.md): Unterschiede A/B und Hypothesen
-- [docs/fallstricke.md](docs/fallstricke.md): Stolperstellen, die schon in den Katalogdaten stecken
-- [docs/lernweg.md](docs/lernweg.md): Entscheidungen, Alternativen, Versionen, Überraschungen
+| Dokument | Inhalt |
+|---|---|
+| [projektstand.md](docs/projektstand.md) | Anforderungen, Stand, offene Aufgaben |
+| [versuchsplan.md](docs/versuchsplan.md) | Forschungsfragen, Messreihen V1 bis V6, Befehle, Auswertung |
+| [business.md](docs/business.md) | Business-Bezug und Reflexion, Grundlage für den Bericht |
+| [demo.md](docs/demo.md) | Ablauf der Vorführung, Aufzeichnungen, Ersatzablauf |
+| [agent.md](docs/agent.md) | Aufbau, Regeln, Laufprotokoll, Konfiguration und Grenzen des Agenten |
+| [mcp_varianten.md](docs/mcp_varianten.md) | Unterschiede zwischen Variante A und B, Hypothesen |
+| [fallstricke.md](docs/fallstricke.md) | Stolperstellen im Katalog |
+| [vorstudien.md](docs/vorstudien.md) | Läufe vom 12. bis 18.12., nicht Teil der Messreihen |
+| [lernweg.md](docs/lernweg.md) | Entscheidungen, Alternativen, Versionen, Überraschungen |

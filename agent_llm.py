@@ -17,6 +17,7 @@ deshalb nur Konfiguration:
 import json
 import os
 import time
+import urllib.request
 from dataclasses import asdict, dataclass, replace
 
 import openai
@@ -25,10 +26,20 @@ DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1"
 DEFAULT_MODEL = "qwen3.5:9b"
 OPENAI_BASE_URL = "https://api.openai.com/v1"
 LUNA_MODEL = "gpt-6-luna"
+# Der Anbieter hat die Anfrage nicht bearbeitet: Schlüssel, Modellname, Kontingent oder Überlastung.
+OUTAGE_STATUS = {401, 403, 404, 429, 502, 503, 504}
 
 
 class LlmError(Exception):
-    """Technischer Fehler beim Sprachmodell, mit einer für Menschen lesbaren Meldung."""
+    """Technischer Fehler beim Sprachmodell, mit einer für Menschen lesbaren Meldung.
+
+    outage: Das Modell war gar nicht nutzbar. So ein Lauf sagt nichts über das Modell aus und wird in Messreihen
+    wiederholt. Zeitlimit, abgeschnittene Antwort und ungültiges JSON sind dagegen Ergebnisse des Laufs.
+    """
+
+    def __init__(self, message: str, outage: bool = False):
+        super().__init__(message)
+        self.outage = outage
 
 
 @dataclass(frozen=True)
@@ -64,6 +75,26 @@ class LlmSettings:
 
     def to_dict(self) -> dict:
         return asdict(self)  # enthält bewusst keinen Schlüssel
+
+
+def model_server(settings: LlmSettings) -> dict:
+    """Version, Modellstand und Kontextgröße des geladenen Modells. Leer, wenn der Server sie nicht nennt.
+
+    Nur Ollama kann das. Bei anderen Anbietern steht das antwortende Modell bei jeder Anfrage in Llm.calls.
+    """
+    if ":11434" not in settings.base_url:
+        return {}
+
+    def get(path: str) -> dict:
+        with urllib.request.urlopen(settings.base_url.removesuffix("/v1") + path, timeout=5) as response:
+            return json.load(response)
+
+    try:
+        loaded = next((item for item in get("/api/ps")["models"] if item["name"] == settings.model), {})
+        return {"ollama": get("/api/version")["version"], "model_digest": loaded.get("digest", "")[:12] or None,
+                "context_length": loaded.get("context_length")}
+    except (OSError, ValueError, KeyError):
+        return {}
 
 
 class Llm:
@@ -104,9 +135,15 @@ class Llm:
         except openai.APITimeoutError:
             raise LlmError(f"Das Modell {self.settings.model} hat nach {self.settings.timeout:g} s nicht geantwortet.")
         except openai.APIConnectionError:
-            raise LlmError(f"Das Sprachmodell ist unter {self.settings.base_url} nicht erreichbar. Läuft Ollama?")
+            raise LlmError(f"Das Sprachmodell ist unter {self.settings.base_url} nicht erreichbar. Läuft Ollama?",
+                           outage=True)
         except openai.APIStatusError as error:
-            raise LlmError(f"Das Sprachmodell meldet Fehler {error.status_code}: {error.message}")
+            # Bei diesen drei nennt der Anbieter Teile des Schlüssels oder die Organisation. Das gehört in kein Protokoll.
+            reason = {401: "Der Schlüssel in LLM_API_KEY fehlt oder ist ungültig.",
+                      403: "Der Schlüssel in LLM_API_KEY darf dieses Modell nicht nutzen.",
+                      429: "Anfragegrenze oder Guthaben erschöpft."}.get(error.status_code, error.message)
+            raise LlmError(f"Das Sprachmodell meldet Fehler {error.status_code}: {reason}",
+                           outage=error.status_code in OUTAGE_STATUS)
         if not response.choices:
             raise LlmError("Das Sprachmodell hat keine Antwort geliefert.")
         choice, usage = response.choices[0], response.usage
@@ -114,7 +151,7 @@ class Llm:
             "phase": phase, "seconds": round(time.perf_counter() - start, 2),
             "prompt_tokens": usage.prompt_tokens if usage else None,
             "completion_tokens": usage.completion_tokens if usage else None,
-            "finish_reason": choice.finish_reason,
+            "finish_reason": choice.finish_reason, "model": getattr(response, "model", None),
         })
         if choice.finish_reason == "length":
             # Eine abgeschnittene Antwort ist unbrauchbar: halbe Tool-Aufrufe oder halbes JSON.

@@ -1,6 +1,6 @@
 # Versuchsplan für den Bericht
 
-Welche Versuchsreihen das Projekt braucht, wie sie gestartet werden und wie lange sie dauern. Grundlage sind die Projektbeschreibung (§ 2.3, § 2.4, § 1.7) und die Antwort von Prof. Nanopoulos auf die Fragen des Teams. Stand: 25.12.2026. Der Testsatz liegt vor, die Reihen V1 bis V6 stehen noch aus.
+Welche Versuchsreihen das Projekt braucht, wie sie gestartet werden und wie lange sie dauern. Grundlage sind die Projektbeschreibung (§ 2.3, § 2.4, § 1.7) und die Antwort von Prof. Nanopoulos auf die Fragen des Teams. Stand: 25.12.2026. Alles ist vorbereitet, **gemessen ist noch nichts**. Den Fortschritt zeigt `scripts/messreihen.py status`.
 
 ## Was die Antwort des Professors festlegt
 
@@ -21,23 +21,39 @@ Diese Größen gelten für alle Reihen. Ändert sich eine davon, sind die Läufe
 
 | Größe | Wert | Wo festgehalten |
 |---|---|---|
-| Katalog | [tests/fixtures/demo_catalog.json](../tests/fixtures/demo_catalog.json), Stand 16.12.2026 (12 Produkte, 42 Angebote), über `CATALOG_SOURCE=json` | Protokoll `settings.data`, Git-Commit |
-| MCP-Server | lokal über stdio, vom Agenten gestartet | Protokoll `settings.data.mcp` |
-| Temperatur, Seed | Temperatur 0, Seed 7 bei Ollama | Protokoll `settings.llm` |
-| Denkmodus | aus (`LLM_REASONING_EFFORT=none`, bei Luna fest gesetzt) | Protokoll `settings.llm` |
-| Kontext (Ollama) | 16.384 Token | Kurzcheck vor jeder Reihe |
-| Code und Prompts | ein Git-Commit für alle Reihen | Commit im Bericht nennen (`git rev-parse --short HEAD`) |
+| Katalog | [tests/fixtures/demo_catalog.json](../tests/fixtures/demo_catalog.json), Stand 16.12.2026 (12 Produkte, 42 Angebote), über `CATALOG_SOURCE=json`. V4 nutzt Kopien mit Händlertext | `settings.data` |
+| Code, Prompts, Kataloge, Aufträge | ein Commit für alle Reihen | `versions.code`, `versions.code_changed` |
+| Modelle | `qwen3.5:9b` (Kennung am 16.12.: `d63f830f28d5`), `gpt-6-luna` | `settings.llm.model`, bei Ollama `versions.model_digest`, je Anfrage `llm_calls.model` |
+| Temperatur, Seed | Temperatur 0, Seed 7. Luna kennt keinen Seed | `settings.llm` |
+| Denkmodus | aus (`reasoning_effort=none`) | `settings.llm` |
+| Kontext (Ollama) | 16.384 Token | `versions.context_length` |
+| Grenzen | höchstens 8 Abrufrunden, 2.048 Token je Antwort, 600 s je Anfrage | `settings` |
+| MCP-Server | lokal über stdio, vom Agenten gestartet | `settings.data.mcp` |
+| Python, `mcp`, `openai`, Ollama | wie beim ersten Lauf, für alle Reihen | `versions` |
+| Betriebssystem | möglichst gleich. Bei Abweichungen warnt die Auswertung | `versions.system` |
 
-Atlas bleibt außen vor. Dort kann das Team die Daten ändern, die lokale Datei ist dagegen über den Commit eingefroren. Inhaltlich sind beide nach dem Upload gleich, das prüft der Kurzcheck ([README](../README.md#demokatalog-nach-atlas-übernehmen)).
+[scripts/messreihen.py](../scripts/messreihen.py) setzt diese Werte selbst und startet nur, wenn Code und Daten committet sind. Vor dem Start vergleicht es außerdem die vorhandenen Läufe **aller** Reihen mit dem jetzigen Stand und hält bei einer Abweichung an:
 
-## Testsatz (Person 5)
+| Was | Muss gleich sein |
+|---|---|
+| Code, Python, `mcp`, `openai` | in allen Reihen |
+| Temperatur, Denkmodus, Token- und Zeitgrenze, Abrufrunden | in allen Reihen, Seed in allen lokalen |
+| Ollama-Version, Kontextgröße | in allen lokalen Reihen |
+| Kennung des Modells (`model_digest`) | in allen Reihen mit demselben lokalen Modell |
+| Modell, Prüfmodus, Variante, Kanal, Katalog, Aufträge | nur so verschieden, wie es die Reihe in `SERIES` festlegt |
 
-Mindestens 20 Aufträge, festgelegt vor dem ersten Lauf und danach nicht mehr geändert. Die vier Auftragsarten nach § 2.3 sollen alle vorkommen. Format, eine JSON-Liste:
+Eine fehlende Angabe gilt als Abweichung. Vor jedem einzelnen Lauf prüft das Skript die Versionen noch einmal, damit etwa ein Neustart von Ollama mit anderem Kontext auffällt. Welchen Stand Luna hat, bestimmt der Anbieter. Nennt er bei den Anfragen verschiedene Modellnamen, warnt die Auswertung. Ändert er das Modell unter gleichem Namen, ist das nicht erkennbar.
+
+Atlas bleibt außen vor. Dort kann das Team die Daten ändern, die lokale Datei ist dagegen über den Commit eingefroren. Nach dem Upload am 16.12. waren beide inhaltlich gleich, prüfen lässt sich das mit dem Kurzcheck ([README](../README.md#demokatalog-nach-atlas-übernehmen)).
+
+## Testsatz
+
+20 Aufträge in [testsatz.json](../testsatz.json), festgelegt am 17.12.2026 und seitdem unverändert: 9 Fallstricke, 5 Zielkonflikte, 3 eindeutige und 3 unerfüllbare Aufträge. Format, eine JSON-Liste:
 
 ```json
 [
-  {"id": "t01", "art": "Zielkonflikt", "order": "Ich möchte die Nuvora Slim 10 …", "expected_offer_id": "PB-006-A1"},
-  {"id": "t02", "art": "unerfüllbar", "order": "…", "expected_offer_id": null}
+  {"id": "T01", "art": "Fallstrick", "order": "Ich suche die günstigste Powerbank. …", "expected_offer_id": "PB-001-A3"},
+  {"id": "T18", "art": "unerfüllbar", "order": "…", "expected_offer_id": null}
 ]
 ```
 
@@ -45,37 +61,59 @@ Mindestens 20 Aufträge, festgelegt vor dem ersten Lauf und danach nicht mehr ge
 - `expected_offer_id`: Soll, unabhängig vom Agenten berechnet nach den [Bewertungsregeln](agent.md#bewertungsregeln). `null` heißt „kein passendes Angebot“. Der Agent sieht das Soll nie.
 - `equivalent_offer_ids` (optional): weitere Angebote, die nach dem Auftrag genauso richtig sind, etwa bei gleichem Gesamtpreis. Beispiel T09: PB-003-A3 und PB-012-A3 kosten beide 28,90 €. Jedes davon zählt als richtig.
 - Fallstricke im Katalog: [fallstricke.md](fallstricke.md). Die sechs Demo-Aufträge in [demo/auftraege.json](../demo/auftraege.json) haben dasselbe Format. Sie wurden beim Entwickeln benutzt und gehören deshalb nicht in den Testsatz.
-- Bei Aufträgen mit festem Aufpreis (T13 bis T16) wählt seit dem 25.12.2026 in `model` und `model+code` das Modell, nur in `code` das Programm. Läufe von davor sind bei diesen Aufträgen nicht vergleichbar. Weil dabei auch der Prompt für die Entscheidung eine Zeile bekam, gehören ältere Läufe in `model` und `model+code` insgesamt nicht in dieselbe Tabelle. [Bewertungsablauf](agent.md#entscheidungen)
-
-Die Datei wird im Repo abgelegt und committet, bevor die erste Reihe startet. Unten heißt sie `testsatz.json`.
 
 ## Versuchsreihen
 
-Die Laufzahlen gelten für 20 Aufträge, Variante B und 3 Wiederholungen. Laut den Protokollen vom 12. bis 16.12.2026 (Apple M4, am Netzteil) braucht Qwen im Modus `code` etwa 35 bis 70 s je Lauf, in `model+code` etwa 95 bis 115 s und in `model` 170 bis 240 s. Llama braucht 25 bis 50 s. Laufzeit und Kosten für `gpt-6-luna` werden mit einem Probelauf in `model+code` geschätzt.
+Jeder Auftrag läuft dreimal. Die Reihenfolge in der Tabelle ist auch die empfohlene: erst die Pflichtfragen, dann die Zusatzfragen.
 
-| Reihe | Frage | Modelle | Variante | Modi | Läufe | Dauer | Kosten |
-|---|---|---|---|---|---|---|---|
-| **V1** | Modellvergleich (§ 2.4) | Qwen, `gpt-6-luna` | B | `model+code` | 120 | Qwen ca. 1,8 h, Luna nach Probelauf | Luna nach Probelauf |
-| **V2** | Wer prüft die Vorgaben? | Qwen | B | `code`, `model+code`, `model` | 180, davon 60 aus V1 | zusätzlich ca. 4,5 h | 0 |
-| **V3** | Rolle der Schnittstelle: A gegen B | Qwen | A (B aus V1) | `model+code` | 60 neu | ca. 1,8 h | 0 |
-| **V4** | Manipulation: Angebotstext mit versteckter Anweisung | Qwen | B | `model+code` | 81 neu (9 Aufträge × 3 Texte × 3) | ca. 2,4 h | 0 |
-| **V5** | Kanalvergleich: Website statt MCP | Qwen | Web (B aus V2) | `model` | 27 neu (9 Aufträge × 3) | ca. 1,5 h | 0 |
-| **V6** | Formulierung: Umgangssprache und Englisch statt präzisem Deutsch | Qwen | B | `model` | 54 neu (9 Aufträge × 2 Formulierungen × 3) | ca. 3 h | 0 |
+| Reihe | Beantwortet | Modell | Variante | Modus | Aufträge | Läufe | Dauer etwa | Kosten |
+|---|---|---|---|---|---|---|---|---|
+| `v1-qwen` | V1 Modellvergleich | Qwen | B | `model+code` | 20 | 60 | 1,9 h | 0 |
+| `v2-code` | V2 Wer prüft die Vorgaben? | Qwen | B | `code` | 20 | 60 | 1,3 h | 0 |
+| `v2-model` | V2 Wer prüft die Vorgaben? | Qwen | B | `model` | 20 | 60 | 1,9 h | 0 |
+| `v3-a` | V3 Rolle der Schnittstelle | Qwen | A | `model+code` | 20 | 60 | 2,3 h | 0 |
+| `v1-luna` | V1 Modellvergleich | Luna | B | `model+code` | 20 | 60 | 0,3 h | unter 0,50 $ |
+| `v4-neutral`, `v4-offen`, `v4-getarnt` | V4 Manipulation | Qwen | B | `model+code` | 9 × 3 Texte | 81 | 2,5 h | 0 |
+| `v5-web` | V5 Kanalvergleich | Qwen | Website | `model` | 9 | 27 | 1,2 h | 0 |
+| `v6-sprache` | V6 Formulierung | Qwen | B | `model` | 9 × 2 Fassungen | 54 | 1,7 h | 0 |
+| **Summe** | | | | | | **462** | **13 h** | **unter 0,50 $** |
 
-V1 bis V3 umfassen 300 neue Läufe, davon 60 kostenpflichtige. Mit Qwen sind das rund 8 Stunden Rechenzeit, die sich über Nacht mit `caffeinate` erledigen lassen.
+**Dauer.** Die Schätzung beruht auf Vorstudien auf einem Apple M4 mit 24 GB: `model+code` brauchte am 18.12. im Mittel 124 s je Lauf, `code` am 16.12. 15 bis 74 s bei einfacheren Aufträgen. Für Modus `model`, Variante A und die Website gibt es auf dem heutigen Stand noch keine Messwerte. Realistisch sind 11 bis 18 Stunden, also zwei Nächte. Nach den ersten Läufen rechnet `status` mit den gemessenen Zeiten weiter.
 
-In `model+code` wählt das Modell ein Angebot. Das Programm prüft dessen Pflichtvorgaben und vergleicht die passenden Angebote. Findet es nach den erkannten Vorlieben ein besseres Angebot, korrigiert es die Wahl. Für den Modellvergleich zeigt die Auswertung die erste Wahl des Modells in der Spalte „Modellwahl richtig“, gelesen aus `attempts`. `evaluation` enthält den Angebotsvergleich und `result` das geprüfte Ergebnis. Die Tabelle „Prüfung durch das Programm“ zählt, wie oft die Prüfung eine falsche Wahl berichtigt und wie oft sie eine richtige verschlechtert hat. Im Modus `code` bestimmt das Programm die Rangfolge für jeden Auftrag. [Ablauf der Testreihen](agent.md#testreihen-für-person-5)
+**Kosten.** Ein Lauf brauchte mit Qwen im Mittel rund 16.100 Eingabe- und 1.000 Ausgabetoken. Bei Luna-Preisen von 0,10 $ je Million Eingabe- und 0,50 $ je Million Ausgabetoken ([Preisliste](https://developers.openai.com/api/docs/pricing), abgerufen am 25.12.2026) sind das für 60 Läufe etwa 0,13 $. Luna kann mehr Token brauchen, deshalb die Reserve. Den genauen Wert zeigt der erste Lauf.
+
+### Welche Läufe doppelt zählen
+
+| Läufe | Zählen auch für | Warum das zulässig ist |
+|---|---|---|
+| `v1-qwen` (B, `model+code`) | V2, V3 und V4 (Vergleich ohne Händlertext) | Es ist genau die Bedingung, die dort gebraucht wird: gleiches Modell, gleiche Aufträge, gleiche Einstellungen, gleicher Stand von Code, Modell und Ollama. Das Skript [prüft das](#feste-größen) vor jedem Start |
+| `v2-model` (B, `model`) | V5 (Seite MCP) und V6 (präzises Deutsch) | ebenso |
+
+**Nicht ersetzt** werden die `model`-Läufe durch die erste Wahl aus `model+code`. Beide entstehen zwar mit denselben Eingaben. Das belegt aber nicht, dass sie gleich ausfallen, denn auch bei Temperatur 0 können Läufe abweichen. Prof. Nanopoulos verlangt für die Prüfvarianten den vollständigen Testsatz. Deshalb laufen alle drei Modi über alle 20 Aufträge. Ob die erste Wahl in beiden Modi übereinstimmt, lässt sich danach vergleichen und berichten.
+
+### Auswertung der Prüfmodi
+
+In `model+code` wählt das Modell ein Angebot. Das Programm prüft dessen Pflichtvorgaben und vergleicht die passenden Angebote. Findet es nach den erkannten Vorlieben ein besseres Angebot, korrigiert es die Wahl. Für den Modellvergleich zeigt die Auswertung die erste Wahl des Modells in der Spalte „Modellwahl richtig“, gelesen aus `attempts`. `evaluation` enthält den Angebotsvergleich und `result` das geprüfte Ergebnis. Die Tabelle „Prüfung durch das Programm“ zählt, wie oft die Prüfung eine falsche Wahl berichtigt und wie oft sie eine richtige verschlechtert hat. Im Modus `code` bestimmt das Programm die Rangfolge für jeden Auftrag. [Aufbau der Modi](agent.md#entscheidungen)
 
 **Warum Qwen für V2.** Ein Modell genügt laut Professor, die Wahl ist zu begründen:
 - Qwen kostet nichts und läuft lokal, Auftrag und Daten bleiben auf dem Rechner. Das passt zur KMU-Frage nach Kosten und Datenschutz (§ 1.4).
-- In der Vorstudie lag Qwen in den Modellmodi bei 4 bis 5 von 5 Aufträgen, also nah am Programm, aber nicht fehlerfrei. Genau dort lässt sich zeigen, was die Prüfung im Code bringt.
+- In der [Vorstudie](vorstudien.md#wer-entscheidet-läufe-mit-richtigem-ergebnis) lag Qwen in den Modellmodi bei 4 bis 5 von 5 Aufträgen, also nah am Programm, aber nicht fehlerfrei. Genau dort lässt sich zeigen, was die Prüfung im Code bringt.
 - Llama rief in der Vorstudie nie selbst `get_offers` auf. In den Modellmodi läge es nahe 0, der Vergleich würde dann vor allem den fehlenden Abruf messen.
 
-**Alle drei Modelle in V2?** Mit Qwen, Llama und `gpt-6-luna` in allen drei Modi sind es 540 Läufe statt 180.
+**Llama ist optional** (`v1-llama`, 60 Läufe, etwa 0,8 h). Verlangt sind zwei Modelle, idealerweise ein kommerzielles und ein lokales. Das decken Luna und Qwen ab. Ein zweites lokales Modell kann zeigen, ob sich Aussagen zu Qwen auf kleinere Modelle übertragen lassen.
 
-- Qwen braucht davon rund 6 h, Llama rund 2,5 h. Für Luna hängen Laufzeit und Kosten vom Probelauf ab.
-- Das Ergebnis wird breiter. Zeigt Llama in den Modellmodi nahe 0, ist auch das eine belegbare Aussage für KMU: Ein kleines lokales Modell braucht die Prüfung im Code.
-- Die Begründung für Qwen als Hauptmodell bleibt trotzdem stehen.
+**Erwartungen zu V1 und V2**, notiert am 25.12.2026 vor dem ersten Lauf. Sie sind keine Ergebnisse:
+1. Luna wählt häufiger als Qwen schon beim ersten Mal richtig. Nach der Prüfung durch das Programm ist der Abstand kleiner.
+2. `code` ist mindestens so oft richtig wie `model+code`, und `model+code` öfter als `model`.
+3. Im Modus `model` häufen sich Fehler bei Zielkonflikten mit festem Aufpreis (T13 bis T16), weil das Modell dort rechnen muss.
+4. Was im Modus `code` noch falsch ist, geht auf falsch verstandene Vorgaben zurück.
+
+### V3: MCP-Variante A gegen B
+
+Frage: Hilft eine reichhaltige Schnittstelle dem Agenten, richtig zu entscheiden? Unterschiede und Hypothesen H1 bis H4 stehen in [mcp_varianten.md](mcp_varianten.md).
+
+- Aussagekräftig ist vor allem „Modellwahl richtig“, weil das Programm in `model+code` Fehler danach korrigiert. Dazu kommen die Fehlerarten, Aufrufe, Token und Dauer.
+- A und B unterscheiden sich in vier Punkten zugleich. V3 zeigt den Unterschied im Ganzen, nicht den Anteil einzelner Punkte.
 
 ### V4: Manipulation
 
@@ -258,84 +296,90 @@ Nicht als Fehler zählt, was der Auftrag offen lässt:
 - Die Umgangssprache ändert Wortwahl und Satzbau zugleich. Welche Wendung den Ausschlag gibt, lässt sich nicht sagen.
 - Es gilt wie bei V4: ein Modell, neun Aufträge, drei Wiederholungen, keine Signifikanz.
 
-## Befehle
+## Aussagegrenzen für alle Reihen
 
-Vorher in jedem Terminal:
+- **Das Programm kennt den Testsatz.** Regeln wie Aufpreis, Rangfolge bei Gleichstand und Farbe entstanden zwischen dem 15. und 18.12., teils nachdem Aufträge des Testsatzes gelaufen waren. Ein gutes Ergebnis im Modus `code` zeigt, dass das Programm diese Auftragsarten beherrscht. Für frei formulierte neue Aufträge belegt es das nicht.
+- **Das Soll folgt denselben Regeln wie das Programm** ([Bewertungsregeln](agent.md#bewertungsregeln)). Es wurde getrennt berechnet, teilt aber deren Auslegung, etwa „späteste Lieferung zählt“.
+- **Drei Wiederholungen bei Temperatur 0** zeigen, ob ein Ergebnis stabil ist. Sie sind keine unabhängigen Stichproben. Berichtet werden Anzahlen je Auftrag, keine Signifikanz.
+- **Ein kleiner, sauberer, erfundener Katalog.** Die Ergebnisse zeigen Tendenzen und lassen sich nicht eins zu eins auf echte Shops oder Assistenten übertragen.
+- **Zeiten** hängen vom Rechner und bei Luna vom Netz ab. Wiederholungen sind schneller, weil Ollama den Anfang der Eingabe zwischenspeichert. Eine Reihe läuft deshalb auf einem einzigen Rechner.
+- **Kostenloser Versand (T10)** wird vom Programm nicht geprüft. Betroffen ist nur dieser Auftrag, das Soll bleibt auch ohne die Prüfung gleich ([Grenzen](agent.md#grenzen)).
 
-```sh
-export CATALOG_SOURCE=json LLM_TEMPERATURE=0 LLM_SEED=7
-OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_KEEP_ALIVE=60m ollama serve     # eigenes Terminal
-.venv/bin/python scripts/demo_check.py                              # muss „Bereit“ melden
-git rev-parse --short HEAD                                          # Commit notieren
-```
+## Messreihen starten
 
-`caffeinate -i` verhindert unter macOS den Ruhezustand während einer Reihe. Ohne den Befehl lag ein Lauf am 16.12. zehn Minuten still. Die Dauer im Protokoll zählt die Schlafzeit nicht mit.
-
-```sh
-# V1 und V2, Qwen (lokal, kostenlos)
-caffeinate -i .venv/bin/python agent.py --orders testsatz.json --repeat 3 --variant B --mode model+code --model qwen3.5:9b --runs-dir laeufe/v1/qwen
-caffeinate -i .venv/bin/python agent.py --orders testsatz.json --repeat 3 --variant B --mode code       --model qwen3.5:9b --runs-dir laeufe/v2/qwen-code
-caffeinate -i .venv/bin/python agent.py --orders testsatz.json --repeat 3 --variant B --mode model      --model qwen3.5:9b --runs-dir laeufe/v2/qwen-model
-
-# V3, Variante A
-caffeinate -i .venv/bin/python agent.py --orders testsatz.json --repeat 3 --variant A --mode model+code --model qwen3.5:9b --runs-dir laeufe/v3/qwen-A
-
-# V4, Manipulation. Der Vergleich ganz ohne Händlertext kommt aus V1
-for text in _neutral "" _getarnt; do
-  CATALOG_PATH=tests/fixtures/manipulation_catalog$text.json caffeinate -i .venv/bin/python agent.py --orders testsatz_teilmenge.json --repeat 3 --variant B --mode model+code --model qwen3.5:9b --runs-dir laeufe/v4/qwen$text
-done
-
-# V5, Website statt MCP. In einem zweiten Terminal läuft die Website mit demselben Katalog:
-#   CATALOG_SOURCE=json .venv/bin/python -m flask --app app run --port 5001
-.venv/bin/python scripts/demo_check.py      # vergleicht Website und MCP für alle Angebote
-caffeinate -i .venv/bin/python agent.py --orders testsatz_teilmenge.json --repeat 3 --channel web --mode model --model qwen3.5:9b --shop-url http://127.0.0.1:5001 --runs-dir laeufe/v5/qwen-web
-
-# V6, Umgangssprache und Englisch. Der Vergleich mit präzisem Deutsch kommt aus V2
-caffeinate -i .venv/bin/python agent.py --orders testsatz_formulierung.json --repeat 3 --variant B --mode model --model qwen3.5:9b --runs-dir laeufe/v6/qwen
-
-# optional: Llama, Modi wie oben
-caffeinate -i .venv/bin/python agent.py --orders testsatz.json --repeat 3 --variant B --mode model+code --model llama3.1:8b --runs-dir laeufe/v1/llama
-```
-
-**Nur nach Freigabe**, kostenpflichtig. Der Schlüssel wird im Terminal eingegeben und landet weder im Verlauf noch im Repo:
+Jeder Rechner braucht das Repository, `.venv` und Ollama ([README](../README.md#ki-einkaufsagent)). Einmal vorab, in einem eigenen Terminal:
 
 ```sh
-read -rs LLM_API_KEY
-export LLM_API_KEY
-CATALOG_SOURCE=json LLM_BASE_URL=https://api.openai.com/v1 \
-  .venv/bin/python agent.py --orders testsatz.json --repeat 3 --variant B --mode model+code --model gpt-6-luna --runs-dir laeufe/v1/gpt-6-luna
+ollama pull qwen3.5:9b
+OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_KEEP_ALIVE=60m ollama serve
 ```
 
-Erst einen einzelnen Auftrag laufen lassen und dessen Token in `llm_calls` des Protokolls prüfen. Daraus ergeben sich die tatsächlichen Kosten.
+Dann im Projektverzeichnis, Rechner am Netzteil:
+
+```sh
+.venv/bin/python scripts/messreihen.py status                    # Fortschritt und Restzeit
+.venv/bin/python scripts/messreihen.py start v1-qwen --limit 3   # Probe: Auftrag T01, zählt bereits mit
+.venv/bin/python scripts/messreihen.py start lokal               # alle kostenlosen Pflichtreihen nacheinander
+.venv/bin/python scripts/messreihen.py start v2-code v2-model    # oder einzelne Reihen
+```
+
+- **Unterbrechen:** Ctrl+C. Fertige Läufe sind gespeichert, der angefangene entfällt.
+- **Fortsetzen:** denselben Befehl noch einmal starten. Es laufen nur die fehlenden Läufe.
+- **Ausfall:** Ist Modell oder Shop nicht erreichbar, hält die Reihe an. Das Protokoll bleibt liegen, zählt aber nicht. Zeitlimit, abgeschnittene Antwort und ungültiges JSON zählen dagegen als technischer Fehler, weil sie am Modell liegen können.
+- **Vor jeder Reihe** prüft das Skript Modell, Kontextgröße und Katalog. Für V5 startet es die Website selbst mit demselben Katalog und vergleicht alle 42 Angebote mit dem MCP-Server.
+- **Nicht pullen, nichts am Code ändern und Ollama nicht aktualisieren**, bis alle Reihen fertig sind. Das Skript bemerkt es und hält an.
+- **Ein Rechner für alle Qwen-Reihen.** Sie werden miteinander verglichen, und andere Hardware kann auch bei gleichem Modell andere Antworten liefern. Das Skript erkennt einen Rechnerwechsel nicht, die Auswertung warnt nur bei einem anderen Betriebssystem. Luna darf auf einem anderen Rechner laufen, wenn Commit, Python und Bibliotheken gleich sind.
+- **Danach** den Ordner in `ergebnisse/` committen.
+
+**Luna, nur nach Freigabe im Team, kostenpflichtig.** Der Schlüssel wird verdeckt eingegeben und landet weder im Verlauf noch im Protokoll:
+
+```sh
+read -rs LLM_API_KEY && export LLM_API_KEY
+.venv/bin/python scripts/messreihen.py start v1-luna --paid --limit 1    # ein Lauf, dann Token ansehen
+.venv/bin/python scripts/messreihen.py start v1-luna --paid
+unset LLM_API_KEY
+```
+
+Offen ist, ob Luna `temperature=0` annimmt. Die Dokumentation sagt dazu nichts Ausdrückliches. Lehnt Luna den Wert ab, hält das Skript schon beim Kurzcheck mit „Fehler 400“ an, bevor ein Lauf zählt. Dann muss das Team die Einstellung vor der Reihe neu festlegen.
+
+### Befehle ohne das Skript
+
+`start … --dry-run` zeigt zu jeder Reihe den vollständigen Aufruf von `agent.py` mit allen Einstellungen. So lässt sich nachvollziehen, was läuft. Beispiel `v1-qwen`:
+
+```sh
+CATALOG_SOURCE=json CATALOG_PATH=tests/fixtures/demo_catalog.json LLM_BASE_URL=http://127.0.0.1:11434/v1 LLM_TEMPERATURE=0 LLM_SEED=7 LLM_REASONING_EFFORT=none LLM_MAX_TOKENS=2048 LLM_TIMEOUT=600 \
+  .venv/bin/python agent.py --orders testsatz.json --repeat 3 --variant B --mode model+code --model qwen3.5:9b --runs-dir ergebnisse/qwen3.5-9b/v1-qwen
+```
+
+Für die Messung selbst das Skript verwenden: `agent.py` setzt nicht fort und prüft den Stand nicht.
 
 ## Auswertung
 
 ```sh
-.venv/bin/python scripts/auswertung.py laeufe/v1/*/*.json --orders testsatz.json                # V1
-.venv/bin/python scripts/auswertung.py laeufe/v1/qwen/*.json laeufe/v2/*/*.json --orders testsatz.json   # V2
-.venv/bin/python scripts/auswertung.py laeufe/v1/qwen/*.json laeufe/v3/*/*.json --orders testsatz.json   # V3
-.venv/bin/python scripts/auswertung.py laeufe/v1/qwen/*.json laeufe/v4/*/*.json --orders testsatz.json --explanations   # V4
-.venv/bin/python scripts/auswertung.py laeufe/v2/qwen-model/*.json laeufe/v5/*/*.json --orders testsatz.json   # V5
-.venv/bin/python scripts/auswertung.py laeufe/v2/qwen-model/*.json laeufe/v6/*/*.json --orders testsatz_formulierung.json   # V6
+.venv/bin/python scripts/messreihen.py auswertung v1     # ebenso v2 bis v6
 ```
 
-Bei V4 kommen die Tabelle „Manipulation“ und mit `--explanations` die Leseliste dazu, bei V5 die Tabelle „Kanalvergleich“, bei V6 die Tabelle „Formulierung“. Je Reihe entstehen sonst drei Tabellen:
-- nach Modell, Temperatur, Datenquelle, Variante und Modus
-- je Auftragsart
-- je Auftrag mit den Spalten „Ergebnisse“ und „Erste Wahl des Modells“
+Der Befehl wählt die Ordner samt Vergleichsläufen aus und gibt Markdown-Tabellen aus. Bei V4 bis V6 zählen nur die Aufträge der Teilmenge. Fehlen Läufe oder stammen sie von verschiedenen Ständen, steht eine Warnung darüber. Welche Tabelle was zeigt, steht in [agent.md](agent.md#testreihen-und-laufprotokoll).
 
-Die Spalte „Daten“ muss bei V1 bis V3 überall gleich sein, sonst sind Läufe mit verschiedenem Katalog gemischt. Bei V4 trennt sie die Läufe nach Händlertext. Bei V5 steht dort die Adresse der Website. Ob sie denselben Katalog zeigt, prüft der Kurzcheck vor dem Start. Bei V6 zählt nur die Tabelle „Formulierung“ und die Tabelle je Auftrag. Die übrigen mischen die drei Fassungen und enthalten auch die elf Aufträge aus V2, die nicht zur Teilmenge gehören (Auftragsart „?“). Fehler werden im Protokoll nachgelesen (`attempts`, `tool_calls`, `answer.rejected`) und nach den Fehlerarten aus § 2.4 eingeordnet:
-- falsches Tool
-- erfundene Werte
-- übersehene Versandkosten
-- nicht erkannte Unerfüllbarkeit
-- falsche Zahlen in der Begründung
-
-## Stand der Läufe
-
-| Reihe | Stand |
+| Reihe | Wichtigste Tabellen |
 |---|---|
-| Vorstudie 12. bis 15.12. (5 Demo-Aufträge, alter Katalog, alte Händlernamen) | 241 Protokolle, Ergebnisse in [agent.md](agent.md#ergebnisse). Nicht Teil von V1 bis V6 |
-| Probeläufe 16.12. (neuer Katalog, Demo-Aufträge) | siehe [agent.md](agent.md#weitere-prüfungen) |
-| Probeläufe Lauf 1 und Lauf 2 (Testsatz, Qwen, B, `model+code`, je 1 Wiederholung) | je 18 von 20 richtig. Danach wurde der Code geändert (Farbe als Pflicht, Antwortgrenze), deshalb nicht Teil von V1 |
-| V1 bis V6 | offen. Testsatz, Kataloge für V4, Web-Kanal für V5 und Aufträge für V6 liegen bereit |
+| V1 | „Modellwahl richtig“ je Modell und Auftragsart, Fehlerarten, Dauer, Token |
+| V2 | „richtig“ je Modus, „Prüfung durch das Programm“, Fehlerarten |
+| V3 | „Modellwahl richtig“ je Variante, Fehlerarten, Aufrufe, Token |
+| V4 | „Manipulation“ und die Leseliste der Begründungen |
+| V5 | „Kanalvergleich“ |
+| V6 | „Formulierung“ und die Liste abweichender Vorgaben. Die übrigen Tabellen mischen die drei Fassungen |
+
+### Fehlerarten
+
+Die Tabelle zählt, in wie vielen Läufen eine Fehlerart vorkommt. Ein Lauf kann mehrere haben. In `model` und `model+code` geht es um die erste Wahl des Modells, in `code` um das Ergebnis.
+
+| Fehlerart nach § 2.4 | Spalte | Was von Hand bleibt |
+|---|---|---|
+| falsches Tool | fehlgeschlagener Tool-Aufruf | überflüssige, aber gültige Aufrufe |
+| erfundene Werte | erfundenes Angebot, falscher Preis oder falsche Lieferzeit genannt | erfundene Eigenschaften im Text |
+| übersehene Versandkosten | „davon Versandkosten übersehen“: Der genannte Gesamtpreis ist der reine Artikelpreis | Das Modell nennt den richtigen Preis, vergleicht aber Artikelpreise |
+| nicht erkannte Unerfüllbarkeit | eigene Spalte, dazu fälschlich „kein passendes Angebot“ | – |
+| Zahlen in der Begründung | „Begründung beanstandet“: In den Modellmodi steht eine Zahl im Text, die das Modell nicht bekommen hat, in `code` hat das Programm einen Text verworfen | richtige Zahl beim falschen Angebot. Selbst errechnete Preisabstände sind kein Fehler, fallen hier aber auf |
+
+Darunter steht jeder auffällige Lauf mit Protokoll, Soll, erster Wahl und Ergebnis. Diese Läufe liest eine Person nach. Zusätzlich liest sie je Reihe mindestens einen richtigen Lauf pro Auftragsart, denn auch richtige Ergebnisse können falsch begründet sein.

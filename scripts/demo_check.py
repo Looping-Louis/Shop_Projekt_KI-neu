@@ -16,7 +16,6 @@ Mit MCP_URL wird nur dieser Server geprüft, in der Variante aus MCP_VARIANT (St
 import argparse
 import asyncio
 import html
-import json
 import os
 import re
 import sys
@@ -30,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from mcp import Client  # noqa: E402
 
 from agent import LOCAL_SHOP_URL, server_target  # noqa: E402
-from agent_llm import Llm, LlmError, LlmSettings  # noqa: E402
+from agent_llm import Llm, LlmError, LlmSettings, model_server  # noqa: E402
 
 SHOP_URL = os.environ.get("SHOP_URL", LOCAL_SHOP_URL).rstrip("/")
 MCP_URL = os.environ.get("MCP_URL")
@@ -62,8 +61,7 @@ async def check_model() -> None:
     report(True, "Sprachmodell", f"{settings.model} antwortet nach {time.perf_counter() - start:.1f} s (danach ist es geladen)")
 
     if ":11434" in settings.base_url:  # nur Ollama kann die Kontextgröße melden
-        loaded = json.loads(get(settings.base_url.removesuffix("/v1") + "/api/ps"))["models"]
-        context = next((m.get("context_length", 0) for m in loaded if m["name"] == settings.model), 0)
+        context = model_server(settings).get("context_length") or 0
         report(context >= MIN_CONTEXT, "Kontextgröße", f"{context} Token"
                + ("" if context >= MIN_CONTEXT else ". Ollama mit OLLAMA_CONTEXT_LENGTH=16384 starten, "
                                                      "sonst werden Tool-Antworten abgeschnitten"))

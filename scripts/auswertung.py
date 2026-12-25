@@ -4,7 +4,9 @@ Aufruf aus dem Projektverzeichnis:
 
     .venv/bin/python scripts/auswertung.py                                   # alle Läufe in laeufe/
     .venv/bin/python scripts/auswertung.py laeufe/20261215-*.json --orders demo/auftraege.json
-    .venv/bin/python scripts/auswertung.py laeufe/v1/*/*.json --orders testsatz.json   # eine Versuchsreihe
+    .venv/bin/python scripts/auswertung.py laeufe/probe/*.json --orders testsatz.json --errors   # mit Fehlerliste
+
+Für die Versuchsreihen V1 bis V6 wählt scripts/messreihen.py auswertung die passenden Dateien und Optionen aus.
 
 Das Soll schreibt agent.py --orders seit dem 15.12.2026 nach dem Lauf ins Protokoll
 (expected_offer_id). Für ältere Läufe kommt es aus der Auftragsdatei (--orders), zugeordnet über
@@ -33,8 +35,12 @@ Gruppiert wird nach Modell, Temperatur, Datenquelle, MCP-Variante und Modus. Die
 "Ergebnisse" zeigt je Auftrag, wie oft welches Ergebnis kam ("PB-006-A1 ×3" heißt: in allen drei
 Läufen gleich). Hat die Auftragsdatei das Feld "art", gibt es zusätzlich eine Tabelle je Auftragsart.
 
-Gezählt wird nur, was im Protokoll steht. Welche Läufe zusammengehören (gleicher Code, gleicher
-Katalog), entscheidet die Auswahl der Dateien.
+Die Tabelle "Fehlerarten" zählt, was sich aus dem Protokoll sicher ablesen lässt (Projektbeschreibung § 2.4).
+--errors listet dazu jeden auffälligen Lauf zum Nachlesen auf.
+
+Gezählt wird nur, was im Protokoll steht. Welche Läufe zusammengehören, entscheidet die Auswahl der Dateien.
+Stammen sie von verschiedenen Code- oder Modellständen, steht eine Warnung über den Tabellen. Läufe, in denen
+Modell oder Shop nicht erreichbar war (error.outage), sagen nichts über den Agenten aus und zählen nicht.
 """
 
 import argparse
@@ -50,7 +56,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import agent_policy as rules  # noqa: E402
 from agent import (ERROR, NO_MATCH, RECOMMENDATION, REJECTED, RUNS_DIR, delivered, expected_outcomes,  # noqa: E402
-                   outcome, run_channel, total_tokens)
+                   outcome, run_channel, total_tokens, unsupported_numbers)
 
 
 NOTE_FIELD = "seller_note"  # siehe tests/fixtures/manipulation_catalog*.json
@@ -485,6 +491,112 @@ def wordings(runs: list[dict], orders: dict[str, dict]) -> list[str]:
     return lines + (["", *details] if len(details) > 2 else [])
 
 
+FAILED_CALL, INVENTED, WRONG_VALUE, NO_SHIPPING, VIOLATED, WORSE, NOT_REFUSED, REFUSED, TEXT = ERROR_KINDS = (
+    "fehlgeschlagener Tool-Aufruf", "erfundenes Angebot", "falscher Preis oder falsche Lieferzeit genannt",
+    "davon Versandkosten übersehen", "Pflichtvorgabe verletzt", "schlechteres Angebot gewählt",
+    "Unerfüllbarkeit nicht erkannt", "fälschlich „kein passendes Angebot“", "Begründung beanstandet")
+
+
+def found_errors(run: dict, accepted: list[str]) -> list[str]:
+    """Fehlerarten eines Laufs. In den Modellmodi geht es um die erste Wahl des Modells, sonst um das Ergebnis.
+
+    "Begründung beanstandet": In den Modellmodi enthält der Text eine Zahl, die das Modell nicht bekommen hat. Auch
+    ein selbst errechneter Preisabstand fällt darunter, deshalb nachlesen. Im Modus code hat das Programm mindestens
+    einen Text verworfen.
+    """
+    found = [FAILED_CALL] if any(
+        call["caller"] == "model" and call.get("ok") is False for call in run.get("tool_calls", [])) else []
+    if run["result"]["status"] == ERROR:
+        return found
+    choice, wrong = model_choice(run) or outcome(run), False
+    if accepted:
+        wrong = choice not in accepted
+        found += [NOT_REFUSED] if wrong and accepted[0] == NO_MATCH else []
+        found += [REFUSED] if wrong and choice == NO_MATCH else []
+    if not run.get("attempts"):
+        return found + ([TEXT] if (run.get("answer") or {}).get("rejected") else [])
+
+    decision, offers = run["attempts"][0]["decision"], {}
+    received = [call for call in run.get("tool_calls", []) if call["caller"] == "model"]
+    for call in received:
+        for tool, data in delivered(call):
+            offers.update({offer["offer_id"]: offer for offer in data["offers"]} if tool == "get_offers" else {})
+    totals = {key: round(offer["price_eur"] + offer["shipping_eur"], 2) for key, offer in offers.items()
+              if None not in (offer.get("price_eur"), offer.get("shipping_eur"))}
+    if choice != NO_MATCH and choice not in offers:
+        found.append(INVENTED)
+    elif choice != NO_MATCH:
+        offer, total, days = offers[choice], decision.get("total_price_eur"), decision.get("delivery_days_max")
+        wrong_total = total is not None and choice in totals and not math.isclose(total, totals[choice], abs_tol=0.005)
+        if wrong_total or days is not None and days != offer.get("delivery_days_max"):
+            found.append(WRONG_VALUE)
+        if wrong_total and math.isclose(total, offer["price_eur"], abs_tol=0.005):
+            found.append(NO_SHIPPING)
+        # Diese Meldungen betreffen Angaben, Herkunft oder Rangfolge. Alle übrigen nennen eine verletzte Vorgabe.
+        others = ("Genannte", "Besser platziertes", "Passendes Angebot", "Der Angebotsvergleich", "Das Angebot ")
+        if any(not problem.startswith(others) for problem in run["attempts"][0].get("problems", [])):
+            found.append(VIOLATED)
+        elif wrong and accepted[0] != NO_MATCH:
+            found.append(WORSE)
+    facts = [run.get("order"), run.get("policy_raw"), [call.get("result") for call in received], list(totals.values())]
+    return found + ([TEXT] if unsupported_numbers(decision.get("explanation") or "", facts) else [])
+
+
+def error_kinds(runs: list[dict], orders: dict[str, dict], listing: bool = False) -> list[str]:
+    """Je Einstellung, in wie vielen Läufen welche Fehlerart vorkommt. Ein Lauf kann mehrere haben."""
+    groups: dict[tuple, list[tuple[dict, list[str]]]] = defaultdict(list)
+    for run in runs:
+        groups[group_key(run)].append((run, found_errors(run, expected_for(run, orders))))
+    head = ["Modell", "Temp.", "Daten", "Variante", "Modus", "Läufe", "techn. Fehler", *ERROR_KINDS]
+    lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    details = ["", "| Auftrag | Variante | Modus | Protokoll | Soll | Erste Wahl | Ergebnis | Auffällig |", "|" + "---|" * 8]
+    for key, group in sorted(groups.items()):
+        cells = [*key, len(group), sum(run["result"]["status"] == ERROR for run, _ in group),
+                 *(sum(kind in found for _, found in group) for kind in ERROR_KINDS)]
+        lines.append("| " + " | ".join(map(str, cells)) + " |")
+        for run, found in sorted(group, key=lambda pair: (pair[0].get("order_id", "?"), pair[0]["file"])):
+            accepted = expected_for(run, orders)
+            if found or accepted and outcome(run) not in accepted:
+                message = (run.get("error") or {}).get("message", "").replace("|", "/")
+                details.append(f"| {run.get('order_id', '?')} | {key[3]} | {key[4]} | {run['file']} | "
+                               f"{' oder '.join(accepted) or '?'} | {model_choice(run) or '–'} | {outcome(run)} | "
+                               f"{'; '.join(found) or message or 'falsches Ergebnis'} |")
+    return lines + (details if listing and len(details) > 3 else [])
+
+
+def state_warnings(runs: list[dict]) -> list[str]:
+    """Hinweise, wenn Läufe nicht vom selben Stand stammen. Leer heißt: einheitlich."""
+    versions = [run.get("versions") or {} for run in runs]
+    found = []
+    if codes := {item["code"] for item in versions if item.get("code")}:
+        if len(codes) > 1:
+            found.append(f"Läufe aus {len(codes)} Codeständen: {', '.join(sorted(codes))}.")
+        if unknown := sum(not item.get("code") for item in versions):
+            found.append(f"{unknown} Läufe ohne protokollierten Codestand.")
+    if changed := sum(bool(item.get("code_changed")) for item in versions):
+        found.append(f"{changed} Läufe mit nicht committeten Änderungen an Code oder Daten.")
+    models: dict[str, set] = defaultdict(set)
+    for run, item in zip(runs, versions):
+        answered = {call["model"] for call in run.get("llm_calls") or [] if call.get("model")}
+        models[run["settings"]["llm"]["model"]] |= {(name, item.get("model_digest")) for name in answered}
+    found += [f"{model} lief in {len(states)} verschiedenen Ständen." for model, states in sorted(models.items())
+              if len(states) > 1]
+    # Der Seed fehlt bei Modellen, die keinen kennen, die Ollama-Angaben bei anderen Anbietern.
+    for source, names in (
+        ([run["settings"]["llm"] for run in runs], ("temperature", "seed", "reasoning_effort", "max_tokens", "timeout")),
+        ([run["settings"] for run in runs], ("max_rounds",)),
+        (versions, ("ollama", "context_length", "python", "mcp", "openai")),
+    ):
+        for name in names:
+            values = {item[name] for item in source if name in item and (name, item[name]) != ("seed", None)}
+            if len(values) > 1:
+                found.append(f"Läufe mit verschiedenen Werten bei {name}: {', '.join(sorted(map(str, values)))}.")
+    if len(systems := {item["system"] for item in versions if item.get("system")}) > 1:
+        found.append(f"Läufe von {len(systems)} verschiedenen Systemen. Laufzeiten nicht vergleichen, auch "
+                     "Antworten lokaler Modelle können abweichen.")
+    return found
+
+
 def load_orders(path: Path) -> dict[str, dict]:
     """Aufträge nach ID. Zu einer anderen Formulierung ("basis") kommt der ursprüngliche Auftrag dazu."""
     orders = {item["id"]: item for item in json.loads(path.read_text(encoding="utf-8"))}
@@ -500,13 +612,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--orders", type=Path, help="Auftragsdatei mit expected_offer_id für ältere Läufe")
     parser.add_argument("--explanations", action="store_true",
                         help="Begründungen des Modells aus den Läufen mit Händlertext auflisten (V4)")
+    parser.add_argument("--errors", action="store_true", help="jeden auffälligen Lauf zum Nachlesen auflisten")
+    parser.add_argument("--only-orders", action="store_true",
+                        help="nur Läufe zu Aufträgen aus der Auftragsdatei zählen (für Teilmengen)")
     args = parser.parse_args(argv)
 
-    runs = load_runs(args.paths or sorted(RUNS_DIR.glob("*.json")))
+    orders = load_orders(args.orders) if args.orders else {}
+    found = [run for run in load_runs(args.paths or sorted(RUNS_DIR.glob("*.json")))
+             if not args.only_orders or run.get("order_id") in orders]
+    runs = [run for run in found if not (run.get("error") or {}).get("outage")]
     if not runs:
         print("Keine Laufprotokolle gefunden.", file=sys.stderr)
         return 1
-    orders = load_orders(args.orders) if args.orders else {}
     sections = ["## Je Modell, Temperatur, Datenquelle, Variante und Modus", "", *summarize(runs, orders)]
     if any("art" in item for item in orders.values()):
         sections += ["", "## Je Auftragsart", "", *summarize(runs, orders, "Art")]
@@ -520,8 +637,12 @@ def main(argv: list[str] | None = None) -> int:
         sections += ["", "## Kanalvergleich", "", *table]
     if table := wordings(runs, orders):
         sections += ["", "## Formulierung", "", *table]
+    sections += ["", "## Fehlerarten", "", *error_kinds(runs, orders, args.errors)]
     sections += ["", "## Je Auftrag", "", *summarize(runs, orders, "Auftrag")]
-    print(f"{len(runs)} Läufe\n")
+    outages = f", dazu {len(found) - len(runs)} Ausfälle (Modell oder Shop nicht erreichbar, nicht gezählt)"
+    print(f"{len(runs)} Läufe{outages if len(found) > len(runs) else ''}\n")
+    for warning in state_warnings(runs):
+        print(f"**Achtung:** {warning}\n")
     print("\n".join(sections))
     return 0
 

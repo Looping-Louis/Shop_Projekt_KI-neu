@@ -71,6 +71,70 @@ class AuswertungTest(unittest.TestCase):
             orders.write_text(json.dumps([{"id": "T09", "order": "…", **target}]))
             self.assertIn("| 3 | 2 von 3 |", self.table(older, "--orders", str(orders)))
 
+    def test_error_kinds_describe_the_first_choice(self):
+        offers = [{"offer_id": "A", "price_eur": 20.0, "shipping_eur": 5.0, "delivery_days_max": 2},
+                  {"offer_id": "B", "price_eur": 22.0, "shipping_eur": 0.0, "delivery_days_max": 3}]
+        call = {"caller": "model", "tool": "get_offers", "ok": True, "result": {"product_id": "X", "offers": offers}}
+
+        def case(choice, target, total=None, text="Passt.", problems=(), ok=True):
+            decision = {"result": "recommendation" if choice else "no_match", "offer_id": choice,
+                        "total_price_eur": total, "delivery_days_max": None, "explanation": text}
+            return run("T", "empfehlung" if choice else "kein_passendes_angebot", choice, mode="model",
+                       expected_offer_id=target, attempts=[{"decision": decision, "problems": list(problems)}],
+                       tool_calls=[call, {**call, "ok": ok}], order="höchstens 30 Euro", policy_raw={})
+
+        for item, expected in (
+            (case("B", "B", 22.0, "Kostet 22 Euro statt 25 Euro."), []),
+            (case("B", "B", ok=False), [auswertung.FAILED_CALL]),
+            (case("Z", "B"), [auswertung.INVENTED]),
+            (case("A", "B", 20.0), [auswertung.WRONG_VALUE, auswertung.NO_SHIPPING, auswertung.WORSE]),
+            (case("A", "B", 21.0, problems=["Genannter Gesamtpreis 21,00 €, laut Shop 25,00 €"]),
+             [auswertung.WRONG_VALUE, auswertung.WORSE]),
+            (case("A", "B", problems=["Farbe Rot statt Weiß"]), [auswertung.VIOLATED]),
+            (case("A", None), [auswertung.NOT_REFUSED]),
+            (case(None, "B"), [auswertung.REFUSED]),
+            (case("B", "B", text="Nur 19 Euro."), [auswertung.TEXT]),
+            (run("T", "empfehlung", "B", expected_offer_id="B", answer={"source": "code", "rejected": [{}]}), [auswertung.TEXT]),
+            (run("T", "technischer_fehler", expected_offer_id="B"), []),
+        ):
+            with self.subTest(expected=expected):
+                self.assertEqual(auswertung.found_errors(item, auswertung.expected_for(item, {})), expected)
+        output = self.table([case("A", "B", 20.0), case("B", "B")], "--errors")
+        self.assertIn("| 2 | 0 | 0 | 0 | 1 | 1 | 0 | 1 | 0 | 0 | 0 |", output)
+        self.assertEqual(output.count("davon Versandkosten übersehen; schlechteres Angebot gewählt"), 1)
+
+    def test_outages_do_not_count_and_mixed_states_are_reported(self):
+        def versioned(code, **changes):
+            return run("T", "empfehlung", "A", expected_offer_id="A",
+                       versions={"code": code, "code_changed": False, "system": "macOS", "model_digest": "1", **changes},
+                       llm_calls=[{"model": "m"}])
+        outage = run("T", "technischer_fehler", expected_offer_id="A", error={"message": "aus", "outage": True})
+        output = self.table([versioned("abc"), versioned("abc"), outage])
+        self.assertIn("2 Läufe, dazu 1 Ausfälle", output)
+        self.assertNotIn("Achtung", output)
+        output = self.table([versioned("abc"), versioned("def", model_digest="2", system="Linux", code_changed=True)])
+        for text in ("Läufe aus 2 Codeständen: abc, def", "1 Läufe mit nicht committeten", "testmodell lief in 2",
+                     "2 verschiedenen Systemen"):
+            self.assertIn(text, output)
+        # Gleicher Code genügt nicht: Auch Modellserver und Modelleinstellungen müssen passen.
+        one, two = (versioned("abc", ollama=ollama, context_length=context) for ollama, context in (("1", 16384), ("2", 4096)))
+        one["settings"]["llm"] |= {"seed": 7, "timeout": 600}
+        two["settings"]["llm"] |= {"seed": None, "timeout": 180}
+        output = self.table([one, two, versioned("abc")])
+        for text in ("bei ollama: 1, 2", "bei context_length: 16384, 4096", "bei timeout: 180, 600"):
+            self.assertIn(text, output)
+        self.assertNotIn("bei seed", output)  # Luna kennt keinen Seed
+
+    def test_only_orders_limits_the_tables_to_a_subset(self):
+        with tempfile.TemporaryDirectory() as directory:
+            orders = Path(directory) / "teilmenge.json"
+            orders.write_text(json.dumps([{"id": "T02", "order": "…", "expected_offer_id": "A"}]))
+            runs = [run("T01", "empfehlung", "A"), run("T02", "empfehlung", "A")]
+            self.assertIn("2 Läufe", self.table(runs, "--orders", str(orders)))
+            output = self.table(runs, "--orders", str(orders), "--only-orders")
+        self.assertIn("1 Läufe", output)
+        self.assertNotIn("T01", output)
+
     def test_model_choice_is_counted_before_the_correction(self):
         def attempts(*offer_ids):
             return [{"decision": {"result": "recommendation" if offer_id else "no_match", "offer_id": offer_id},
