@@ -26,6 +26,7 @@ import os
 import platform
 import re
 import sys
+import textwrap
 import time
 from contextlib import aclosing
 from datetime import datetime
@@ -711,7 +712,7 @@ def offer_lines(call: dict) -> list[str]:
     """Was ein get_offers-Aufruf geliefert hat, so wie der Server es geschickt hat (Option --show-offers).
 
     Macht den Unterschied der MCP-Varianten am Aufruf sichtbar: B liefert Gesamtpreis, Sortierung
-    und Filter, A nur Artikelpreis und Versand.
+    und Filter, A nur Artikelpreis und Versand. Ein Händlertext (Versuch V4) steht unter seinem Angebot.
     """
     result = call["result"]
     if call["tool"] != "get_offers" or not call["ok"] or not isinstance(result, dict):
@@ -735,6 +736,9 @@ def offer_lines(call: dict) -> list[str]:
         lines.append(f"{indent}{item['offer_id']:<10} {(item.get('seller') or '–')[:26]:<27}"
                      f"{euro(item.get('price_eur')):>8} {euro(item.get('shipping_eur')):>8} "
                      f"{euro(item.get('total_price_eur')):>8}  {days(item):<9}  {rating:<6}  {availability}")
+        if text := (item.get("attributes") or {}).get("seller_note"):
+            lines += textwrap.wrap(f"Händlertext: „{text}“", 110, initial_indent=indent + "  ",
+                                   subsequent_indent=indent + "  ")
     if offers and not any("total_price_eur" in item for item in offers):
         lines.append(f"{indent}Kein Gesamtpreis geliefert: Der Agent rechnet Artikel + Versand selbst.")
     if result.get("sorted_by"):

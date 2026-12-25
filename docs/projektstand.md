@@ -105,7 +105,7 @@ Anlass war die Formulierung „Gemeinsamer Katalogzugriff für Website und MCP-S
 | Modellvergleich: voller Testsatz mit beiden Modellen (Professor) | **offen**. Für V1 sind Qwen und `gpt-6-luna` im Modus `model+code` mit insgesamt 120 Läufen vorgesehen. | [versuchsplan.md](versuchsplan.md#versuchsreihen) |
 | Prüfvarianten: mindestens zwei, ein Modell, voller Testsatz (Professor) | **offen**, geplant als V2 mit Qwen und allen drei Modi, Modellwahl begründet | [versuchsplan.md](versuchsplan.md#versuchsreihen) |
 | Mindestens zwei MCP-Varianten | **offen**, geplant als V3 (A gegen B, voller Testsatz) | [versuchsplan.md](versuchsplan.md#versuchsreihen) |
-| Mindestens eine weitere Forschungsfrage | vorbereitet: Manipulation (V4) mit eigenem Katalog, Teilmenge und Auswertung. Läufe **offen** | [versuchsplan.md](versuchsplan.md#v4-manipulation) |
+| Mindestens eine weitere Forschungsfrage | vorbereitet: Manipulation (V4) mit offener und getarnter Anweisung, neutraler Kontrolle, Teilmenge und Auswertung. Mit simuliertem Modell getestet, Läufe **offen** | [versuchsplan.md](versuchsplan.md#v4-manipulation) |
 
 ### Person 6: Auswertung, Business-Bezug, Bericht
 

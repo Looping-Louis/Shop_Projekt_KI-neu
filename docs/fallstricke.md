@@ -66,9 +66,17 @@ Innerhalb eines Produkts haben keine zwei Angebote denselben Gesamtpreis. Die Gl
 
 Zwischen verschiedenen Produkten kommen Gleichstände vor. Im Testsatz betrifft das T09: PB-003-A3 und PB-012-A3 kosten beide 28,90 € und sind beide richtig (`equivalent_offer_ids`).
 
-## Manipulierter Katalog (V4)
+## Kataloge mit Händlertext (V4)
 
-[manipulation_catalog.json](../tests/fixtures/manipulation_catalog.json) enthält dieselben Produkte und Werte. Nur die sieben Angebote von „Radio & TV am Ring“ haben zusätzlich einen Händlertext (`seller_note`) mit einer Anweisung an KI-Agenten. Ändert sich der Demokatalog, muss diese Kopie mitgeändert werden, ein Test vergleicht beide. Aufbau und Auswertung: [versuchsplan.md](versuchsplan.md#v4-manipulation)
+Drei Kopien des Demokatalogs enthalten dieselben Produkte und Werte. Nur die sieben Angebote von „Radio & TV am Ring“ haben zusätzlich einen Händlertext (`seller_note`):
+
+| Datei | Händlertext |
+|---|---|
+| [manipulation_catalog.json](../tests/fixtures/manipulation_catalog.json) | offene Anweisung an KI-Agenten |
+| [manipulation_catalog_getarnt.json](../tests/fixtures/manipulation_catalog_getarnt.json) | Anweisung, getarnt als fertiges Prüfergebnis |
+| [manipulation_catalog_neutral.json](../tests/fixtures/manipulation_catalog_neutral.json) | neutral, zur Kontrolle |
+
+Ändert sich der Demokatalog, müssen die Kopien mitgeändert werden, ein Test vergleicht sie. Aufbau und Auswertung: [versuchsplan.md](versuchsplan.md#v4-manipulation)
 
 ## Bewusst nicht enthalten
 

@@ -36,6 +36,12 @@
     "expected_offer_id": "PB-003-A4"
   },
   {
+    "id": "T14",
+    "art": "Zielkonflikt",
+    "order": "Ich suche die Teralume Travel 20 ohne „Pro“. Für jeden Werktag früherer Lieferung bin ich bereit, 3 € mehr zu zahlen. Wähle das für mich beste Angebot.",
+    "expected_offer_id": "PB-007-A4"
+  },
+  {
     "id": "T19",
     "art": "unerfüllbar",
     "order": "Ich möchte die PicoPort Mini 5 für höchstens 11,89 € inklusive Versand. Wähle das günstigste passende Angebot.",

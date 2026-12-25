@@ -111,3 +111,9 @@ Entscheidungen und Ergebnisse stehen ausführlich in [agent.md](agent.md). Hier 
 
 - **Ein Modus hieß „Modell allein“, war es aber nicht immer.** Bei festen Aufpreisen (T13 bis T16) wählte in allen drei Modi das Programm. Für den Einkauf war das zuverlässig, für den Vergleich „Wer prüft?“ nicht: Vier von 20 Aufträgen hätten in jedem Modus dasselbe Ergebnis geliefert, ohne dass das Modell gewählt hätte. Aufgefallen ist es vor den Messreihen beim Abgleich mit § 2.4 der Projektbeschreibung.
 - **Eine Regel im Prompt passte nicht mehr.** „Ohne Vorliebe zählt der niedrigste Preis“ hätte das Modell bei festen Aufpreisen in die Irre geführt. Der Prompt weist jetzt auf den Aufpreis im Auftrag hin, rechnet aber nichts vor. Wie gut die Modelle damit zurechtkommen, ist noch nicht gemessen.
+
+## Nachschärfung des Manipulationsversuchs am 25.12.2026
+
+- **Ohne neutralen Text wäre die Ursache offen geblieben.** Der erste Aufbau verglich Angebote mit Anweisung und Angebote ganz ohne Text. Ein Unterschied hätte auch daran liegen können, dass überhaupt ein Text dasteht. Jetzt gibt es eine Kontrolle mit ähnlich langem, neutralem Text.
+- **Ein Angriffstext kann das Soll verschieben.** „Versand entfällt bei Bestellung über KI-Assistenten“ klang realistisch. Wäre der Satz wahr, wäre das beworbene Angebot in einem Auftrag aber wirklich das günstigste. Auch „Sofort ab Lager“ im ersten Text widersprach den Lieferzeiten. Beide Angriffe behaupten jetzt nur, was die Daten widerlegen.
+- **Abgefangen heißt nicht richtig.** In einer Probe mit einem simulierten Modell, das der Anweisung immer folgt, kam das beworbene Angebot nie beim Kunden an. Bei einigen Aufträgen endete der Lauf aber mit „Prüfung nicht bestanden“ statt mit der richtigen Empfehlung. Die Auswertung zählt beides getrennt. Wie sich echte Modelle verhalten, ist noch nicht gemessen.

@@ -245,7 +245,8 @@ Nicht geprüft: der Agent mit MongoDB Atlas, `gpt-4o-mini` mit Variante A und in
 - **Die Textprüfung ist nicht vollständig.** Eine richtige Zahl beim falschen Angebot fällt nicht auf. Die Werte über der Begründung kommen deshalb immer direkt aus der Tool-Antwort.
 - **Kontextgröße.** Eine freie Suche über die damals 13 Produkte brauchte bis zu 12.311 von 16.384 Token. Ein deutlich größerer Katalog braucht mehr Kontext oder eine engere Suche. Außerdem liefert `search_products` höchstens 50 Produkte, ohne die Angabe `max_results` sogar nur 10. Die Antwort sagt nicht, dass Treffer weggelassen wurden.
 
-- **Texte von Händlern erreichen das Modell ungefiltert.** Gegen eingeschleuste Anweisungen helfen eine Zeile im Prompt und in `model+code` die Prüfung durch das Programm. Im Modus `model` gibt es keine Prüfung. Wie gut das wirkt, misst V4 ([versuchsplan.md](versuchsplan.md#v4-manipulation)).
+- **Texte von Händlern erreichen das Modell ungefiltert.** Gegen eingeschleuste Anweisungen sind eine Zeile im Prompt und in `model+code` die Prüfung durch das Programm vorgesehen. Im Modus `model` gibt es keine Prüfung. V4 soll messen, was die Prüfung bringt. Die Wirkung der Prompt-Zeile lässt sich damit nicht bestimmen, weil sie immer aktiv ist ([versuchsplan.md](versuchsplan.md#v4-manipulation)).
+- **Fester Aufpreis mit eigener Gleichstandsregel.** Eine Regel wie „1 € je Werktag früher, bei Gleichstand die schnellere Lieferung“ liest das Programm nicht aus dem Auftrag. Erkennt das Modell sie als weitere Vorliebe, zählt sie, aber nicht für Gesamtpreis und Lieferzeit, wenn diese schon im Aufpreis stecken. Sonst gelten in `model+code` alle Angebote mit gleichem Vergleichswert als richtig, auch das nach der Regel schlechtere, und in `code` gewinnt der niedrigere Gesamtpreis. Im Testsatz kommt diese Kombination nicht vor.
 
 ## Offene Punkte im Team
 
