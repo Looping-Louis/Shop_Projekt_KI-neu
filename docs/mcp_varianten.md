@@ -13,11 +13,9 @@ Ein Server, zwei Varianten. Gewählt wird mit `--variant A|B` oder `MCP_VARIANT=
 
 ## Was bewusst gleich ist
 
-Folgendes ist in beiden Varianten identisch. Ein Unterschied im Agentenerfolg kann also nicht davon kommen:
-
-- **Tools**: dieselben drei Tools mit denselben Namen (`search_products`, `get_product_details`, `get_offers`). Die Projektbeschreibung sieht für A „wenige/grobe Tools“ vor. Wir legen das als „dieselben wenigen Tools, aber grob“ aus (ohne Filter, ohne Gesamtpreis). Eine unterschiedliche Tool-Anzahl wäre ein zusätzlicher Unterschied, der die Auswertung verwässert.
-- **Suche und Produktdetails**: gleiche Ausgabe, gleiche Trefferlogik. Nur Beschreibung, Fehlermeldung und `note` bei 0 Treffern unterscheiden sich.
-- **Lieferzeit**: In beiden Varianten `delivery_days_min` und `delivery_days_max` in Werktagen. Die Daten führen die Lieferzeit einheitlich als ganze Werktage, deshalb gibt es hier nichts zu vereinheitlichen.
+- **Tools**: dieselben drei mit denselben Namen (`search_products`, `get_product_details`, `get_offers`). „Wenige/grobe Tools“ für A legen wir als „dieselben Tools, aber grob“ aus ([Begründung](entscheidungen.md#variante-a-und-b)).
+- **Suche und Produktdetails**: gleiche Ausgabe, gleiche Trefferlogik, ohne Angabe bis zu 50 Treffer. Bis zum 26.12.2026 waren es zehn, obwohl B „alle Produkte“ versprach. Nur Beschreibung, Fehlermeldung und `note` bei 0 Treffern unterscheiden sich.
+- **Lieferzeit**: In beiden Varianten `delivery_days_min` und `delivery_days_max` in Werktagen.
 - **Weitere Angebotsfelder**: `offer_id`, `seller`, `seller_rating`, `availability`, `attributes`.
 - **Servername** `powerbank-shop`, ohne Variantenkennung, damit das Modell die Variante nicht am Namen erkennt.
 - **Tool-Annotationen** (`read_only_hint=True` usw.), **Datenbasis** und **Verhalten bei technischen Fehlern** (Katalog nicht erreichbar).
@@ -49,10 +47,11 @@ Seit dem 16.12.2026 hat B auch einen Bewertungsfilter `min_seller_rating`. Er is
  "offers_total": 4, "offers_returned": 1, "offers": [{"offer_id": "PB-012-A3", ...}]}
 ```
 
-In A bekommt der Agent alle vier Angebote ohne Gesamtpreis und muss die Bewertung selbst prüfen. Im Modus `code` lädt das Programm bei einer gefilterten Antwort die vollständige Liste nach, damit es die ausgeschlossenen Angebote mit Grund nennen kann. Ob ein Modell den Filter nutzt, entscheidet das Modell. In der [Aufzeichnung vom 16.12.](../demo/aufzeichnungen/bewertung_B.json) nutzt Qwen ihn.
-
-Die Hypothesen H1 bis H4 und die Variante A sind unverändert. Läufe vor dem 16.12. kannten den Bewertungsfilter nicht. Sie gehören nicht in dieselbe Auswertung wie neuere Läufe mit Variante B.
+In A bekommt der Agent alle vier Angebote ohne Gesamtpreis und muss die Bewertung selbst prüfen. Im Modus `code` lädt das Programm bei einer gefilterten Antwort die vollständige Liste nach, damit es die ausgeschlossenen Angebote mit Grund nennen kann. Ob der Filter genutzt wird, entscheidet das Modell. In der [Aufzeichnung vom 16.12.](../demo/aufzeichnungen/bewertung_B.json) nutzt Qwen ihn.
 
 ## Hinweis zur Auswertung
 
-A und B unterscheiden sich in vier Punkten gleichzeitig. Ein Gesamtunterschied lässt sich deshalb nur dem Bündel zuschreiben. Den einzelnen Punkten kommt man über die Fragen des Testsatzes näher: Fragen zum günstigsten Angebot (Fallstrick 1 in [fallstricke.md](fallstricke.md)) betreffen vor allem H2, Fragen zu ähnlich klingenden Modellen (Fallstrick 4) vor allem H1, Fragen mit Preis- oder Lieferzeitgrenze vor allem H3. Soll ein einzelner Punkt sauber isoliert werden, lässt sich eine weitere Variante (z. B. „B ohne Gesamtpreis“) als zusätzliche `register_variant_…`-Funktion ergänzen, ohne Datenschicht oder Fachlogik zu ändern.
+- **Nur das Bündel ist messbar.** A und B unterscheiden sich in vier Punkten zugleich. Hinweise auf einzelne Punkte geben die Aufträge: solche zum günstigsten Angebot betreffen vor allem H2, ähnlich klingende Modelle vor allem H1, Preis- oder Lieferzeitgrenzen vor allem H3 ([fallstricke.md](fallstricke.md)).
+- **Der Agent weiß schon viel.** Unsere eigenen Prompts erklären in beiden Varianten die Merkmale mit Einheiten und dass der Preis inklusive Versand zählt. H1 und H2 werden dadurch vermutlich abgeschwächt. Ein fremder Assistent ohne dieses Wissen wäre stärker auf B angewiesen.
+
+Soll ein einzelner Punkt sauber isoliert werden, lässt sich eine weitere Variante (z. B. „B ohne Gesamtpreis“) als zusätzliche `register_variant_…`-Funktion ergänzen, ohne Datenschicht oder Fachlogik zu ändern.

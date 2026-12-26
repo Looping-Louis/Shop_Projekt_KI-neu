@@ -108,7 +108,8 @@ class SharedBehaviour:
         self.assertEqual(result["results"], [])
 
     async def test_empty_query_lists_all_products(self):
-        result = await self.call_ok("search_products", query="", max_results=50)
+        # Ohne max_results: Die Beschreibung von B verspricht alle Produkte, und die Antwort nennt keine fehlenden Treffer.
+        result = await self.call_ok("search_products", query="")
         self.assertEqual(result["result_count"], 12)
 
     async def test_invalid_max_results(self):

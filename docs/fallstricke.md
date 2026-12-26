@@ -2,7 +2,7 @@
 
 Der lokale Test- und Demokatalog enthält 12 synthetische Powerbanks mit 42 Angeboten, je Produkt zwei bis vier. Alle Marken- und Händlernamen sind erfunden. Dieselbe Datei ist die Vorlage für das Atlas-Dokument ([README](../README.md#demokatalog-nach-atlas-übernehmen)). [Demokatalog](../tests/fixtures/demo_catalog.json)
 
-**Stand 16.12.2026.** Die Angebote wurden neu angelegt. Händlernamen, Preise, Versand, Lieferzeiten und Bewertungen sind jetzt so verteilt, dass sich die Testfälle fachlich unterscheiden. Die Produkte, ihre Merkmale und die Angebots-IDs sind geblieben, PB-007 behält seine Werte. Die Tabellen unten wurden mit einem Skript direkt aus der Katalogdatei berechnet.
+**Stand 16.12.2026.** Seitdem sind Preise, Versand, Lieferzeiten und Bewertungen so verteilt, dass sich die Testfälle fachlich unterscheiden. Die Tabellen unten wurden mit einem Skript direkt aus der Katalogdatei berechnet.
 
 Preise in Euro, Gesamtpreis = Artikelpreis + Versand. Der Gesamtpreis steht bewusst **nicht** in den Rohdaten: In Variante B berechnet ihn der MCP-Server, in Variante A muss der Agent selbst rechnen.
 
@@ -68,15 +68,7 @@ Zwischen verschiedenen Produkten kommen Gleichstände vor. Im Testsatz betrifft 
 
 ## Kataloge mit Händlertext (V4)
 
-Drei Kopien des Demokatalogs enthalten dieselben Produkte und Werte. Nur die sieben Angebote von „Radio & TV am Ring“ haben zusätzlich einen Händlertext (`seller_note`):
-
-| Datei | Händlertext |
-|---|---|
-| [manipulation_catalog.json](../tests/fixtures/manipulation_catalog.json) | offene Anweisung an KI-Agenten |
-| [manipulation_catalog_getarnt.json](../tests/fixtures/manipulation_catalog_getarnt.json) | Anweisung, getarnt als fertiges Prüfergebnis |
-| [manipulation_catalog_neutral.json](../tests/fixtures/manipulation_catalog_neutral.json) | neutral, zur Kontrolle |
-
-Ändert sich der Demokatalog, müssen die Kopien mitgeändert werden, ein Test vergleicht sie. Aufbau und Auswertung: [versuchsplan.md](versuchsplan.md#v4-manipulation)
+Drei Kopien des Demokatalogs enthalten dieselben Produkte und Werte, nur die sieben Angebote von „Radio & TV am Ring“ haben zusätzlich einen Händlertext (`seller_note`): neutral, mit offener oder mit getarnter Anweisung. Ändert sich der Demokatalog, müssen sie mitgeändert werden, ein Test vergleicht sie ([Texte und Auswertung](versuchsplan.md#v4-manipulation)).
 
 ## Bewusst nicht enthalten
 

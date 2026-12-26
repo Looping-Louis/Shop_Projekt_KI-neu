@@ -1,10 +1,8 @@
 # Shopping Agent
 
-Der Shop für das DHBW-Projekt zeigt den gemeinsamen Produktkatalog und vergleicht Händlerangebote anhand ihrer Gesamtpreise inklusive Versand. Ein [MCP-Server](#mcp-server) bietet dieselben Daten einem KI-Agenten über lesende Tools an, in zwei Varianten für die Untersuchung. Der [KI-Einkaufsagent](#ki-einkaufsagent) nimmt einen frei formulierten Auftrag entgegen, fragt den Shop über MCP ab und begründet seine Empfehlung.
+DHBW-Projekt: Was muss ein Online-Shop über eine Schnittstelle anbieten, damit ein KI-Assistent gute Kaufentscheidungen vorbereiten kann? Der Shop zeigt Powerbanks mit Angeboten mehrerer Händler. Ein [MCP-Server](#mcp-server) bietet dieselben Daten einem KI-Agenten über lesende Tools an, in zwei Varianten für die Untersuchung. Der [KI-Einkaufsagent](#ki-einkaufsagent) nimmt einen frei formulierten Auftrag entgegen, fragt den Shop über MCP ab und begründet seine Empfehlung.
 
-**MongoDB Atlas ist die Datenquelle für den veröffentlichten Shop und den MCP-Server auf Render.** Der Agent ruft die Angebote über den konfigurierten MCP-Server ab.
-
-**Einstieg:** [Projektstand](docs/projektstand.md) zeigt, was fertig ist und was fehlt. [Vorführung](docs/demo.md) führt durch die Demo.
+**Einstieg:** [Projektstand](docs/projektstand.md) zeigt, was fertig ist und was fehlt, [Entscheidungen](docs/entscheidungen.md) erklärt, warum das Projekt so gebaut ist, und [Präsentation](docs/demo.md) führt durch die Demo.
 
 | Ordner oder Datei | Inhalt |
 |---|---|
@@ -34,11 +32,11 @@ export CATALOG_SOURCE=json        # synthetische Demodaten
 
 Unter Windows heißt der Interpreter `.venv\Scripts\python`, und die Variable wird in PowerShell mit `$env:CATALOG_SOURCE = "json"` gesetzt.
 
-Der lokale Shop und die Produktlinks des lokal gestarteten Agenten verwenden Port 5001. Unter macOS ist Port 5000 häufig für AirPlay belegt. [Lokaler Shop](http://127.0.0.1:5001/)
+Der Shop läuft dann unter [http://127.0.0.1:5001/](http://127.0.0.1:5001/). Port 5000 ist unter macOS oft durch AirPlay belegt.
 
 ## Datenquelle
 
-Website und MCP-Server sind getrennte Prozesse, lokal wie auf Render. Beide importieren [catalog.py](catalog.py) und lesen bei jeder Anfrage über `load_catalog()` neu, ohne Zwischenspeicher. Gemeinsam sind der Code und die Datenquelle. Der Agent nutzt `catalog.py` nicht, er bekommt alle Daten über die MCP-Tools oder, nur für den Kanalvergleich, von der Website. Woher gelesen wird, legt `CATALOG_SOURCE` fest:
+Website und MCP-Server lesen über [catalog.py](catalog.py) bei jeder Anfrage neu. Der Agent bekommt seine Daten nur über die MCP-Tools oder, für den Kanalvergleich, von der Website ([Datenwege](docs/projektstand.md#datenwege)). Woher gelesen wird, legt `CATALOG_SOURCE` fest:
 
 | `CATALOG_SOURCE` | Quelle | Weitere Variablen |
 |---|---|---|
@@ -49,16 +47,16 @@ Website und MCP-Server müssen mit derselben Einstellung laufen, sonst sehen sie
 
 ## Katalogformat
 
-Für Änderungen am Live-Katalog bearbeitet ihr das Katalogdokument in MongoDB Atlas. Es enthält die Liste `products` mit einem Eintrag pro Produkt. Die Händlerangebote stehen in der Liste `offers` des jeweiligen Produkts. Shop und MCP-Server lesen aus Atlas bei der nächsten Abfrage den aktuellen Stand.
+Der Katalog ist ein Dokument mit der Liste `products`, jedes Produkt hat eine Liste `offers`. Den Live-Katalog bearbeitet ihr direkt in MongoDB Atlas, Änderungen wirken bei der nächsten Abfrage.
 
-- Produkt- und Angebots-IDs sind jeweils im gesamten Katalog eindeutig und stabil. Sie beginnen mit einem Buchstaben oder einer Ziffer und dürfen ASCII-Buchstaben, Ziffern, Bindestriche und Unterstriche enthalten. Die Beispiel-ID `produkt-01` ergibt die URL `/produkte/produkt-01`.
+- Produkt- und Angebots-IDs sind jeweils im gesamten Katalog eindeutig und stabil. Sie beginnen mit einem Buchstaben oder einer Ziffer und dürfen ASCII-Buchstaben, Ziffern, Bindestriche und Unterstriche enthalten.
 - Gemeinsame Eigenschaften stehen in `attributes` am Produkt, angebotsspezifische Eigenschaften in `attributes` am Angebot. Werte können Texte, Zahlen, Wahrheitswerte oder `null` sein. In der Übersicht erscheinen die ersten drei Produktmerkmale in Dateireihenfolge.
 - `price_cents` und `shipping_cents` sind ganze Eurocentbeträge. Der Wert `0` in `shipping_cents` steht für kostenlosen Versand. Bei fehlenden Werten das Feld weglassen oder `null` eintragen. Ein Gesamtpreis ist nur berechenbar, wenn beide Beträge vorhanden sind.
 - `delivery_workdays` gibt die Lieferzeit in ganzen Werktagen an. `seller_rating` ist eine Zahl von 0 bis 5.
 - `availability` ist `in_stock` (lieferbar) oder `out_of_stock` (ausverkauft). Fehlt die Angabe, gilt eine vorhandene Lieferzeit als Hinweis auf Lieferbarkeit.
-- Einen Gesamtpreis bitte **nicht** eintragen. Er wird aus Preis und Versand berechnet (siehe [docs/lernweg.md](docs/lernweg.md)).
+- Einen Gesamtpreis bitte **nicht** eintragen. Er wird aus Preis und Versand berechnet und könnte sonst davon abweichen.
 
-Die mitgelieferten Daten sind synthetisch, auch die Händlernamen sind erfunden. Welche Stolperstellen für den Agenten-Testsatz sie schon enthalten, steht in [docs/fallstricke.md](docs/fallstricke.md).
+Die mitgelieferten Daten sind synthetisch, auch die Händlernamen. Ihre Stolperstellen beschreibt [docs/fallstricke.md](docs/fallstricke.md).
 
 ### Demokatalog nach Atlas übernehmen
 
@@ -79,8 +77,6 @@ MCP_URL=https://projekt-nano-powerbank-mcp.onrender.com/mcp SHOP_URL=https://sho
 ```
 
 Er muss 12 Produkte und 42 Angebote melden. Zuletzt geprüft am 16.12.2026.
-
-Das folgende Beispiel zeigt ein Produkt mit zwei Angeboten.
 
 ```json
 {
@@ -117,15 +113,13 @@ Das folgende Beispiel zeigt ein Produkt mit zwei Angeboten.
 }
 ```
 
-Andere Formate liest `catalog.py` nicht.
-
 ## Katalogmodul
 
-`catalog.py` ist von Flask unabhängig. Website und MCP-Server importieren es jeweils in ihrem eigenen Prozess. `catalog.products` enthält die Produkte nach ID. `catalog.offers_for(product_id)` liefert die Angebote nach Gesamtpreis aufsteigend. Angebote mit unbekanntem Gesamtpreis folgen am Ende. `offer.total_cents` und `catalog.cheapest_total_cents(product_id)` (nur lieferbare Angebote) geben den jeweiligen Centbetrag oder `None` zurück. `offer.delivery_days` ist die Lieferzeit als (min, max) Werktage, `offer.in_stock` ist `True`, `False` oder `None`.
+`catalog.products` enthält die Produkte nach ID. `catalog.offers_for(product_id)` liefert die Angebote nach Gesamtpreis aufsteigend. Angebote mit unbekanntem Gesamtpreis folgen am Ende. `offer.total_cents` und `catalog.cheapest_total_cents(product_id)` (nur lieferbare Angebote) geben den jeweiligen Centbetrag oder `None` zurück. `offer.delivery_days` ist die Lieferzeit als (min, max) Werktage, `offer.in_stock` ist `True`, `False` oder `None`.
 
 ## MCP-Server
 
-[mcp_server.py](mcp_server.py) ist ein MCP-Server mit dem offiziellen Python-SDK (`mcp==2.3.0`, Klasse `MCPServer`). Er bietet ausschließlich lesende Tools an. Bestellung, Bezahlung und Konten gibt es nicht.
+[mcp_server.py](mcp_server.py) ist ein MCP-Server mit dem offiziellen Python-SDK (`mcp==2.3.0`, Klasse `MCPServer`). Er bietet ausschließlich lesende Tools an.
 
 ### Starten
 
@@ -164,7 +158,7 @@ Die genaue Gegenüberstellung mit Hypothesen steht in [docs/mcp_varianten.md](do
 
 | Tool | Parameter | Liefert |
 |---|---|---|
-| `search_products` | `query` (leer = alle), `max_results` (1–50, Standard 10) | Kurzinfo je Treffer: `product_id`, `name`, `brand`, `description` (ohne Angebote) |
+| `search_products` | `query` (leer = alle), `max_results` (1–50, Standard 50) | Kurzinfo je Treffer: `product_id`, `name`, `brand`, `description` (ohne Angebote) |
 | `get_product_details` | `product_id` | Beschreibung, Kategorie, Merkmale (`attributes`, Einheit im Namen, z. B. `capacity_mah`) |
 | `get_offers` | `product_id`; nur B zusätzlich: `max_total_price_eur`, `max_delivery_days`, `in_stock_only`, `min_seller_rating` (0–5) | Alle Angebote: `offer_id`, `seller`, `price_eur`, `shipping_eur`, `delivery_days_min`/`_max` (Werktage), `seller_rating` (0–5), `availability`, `attributes`. A nach `offer_id` sortiert. B zusätzlich: `total_price_eur`, nach Gesamtpreis sortiert, `offers_total`/`offers_returned`, ggf. `note` |
 
@@ -188,20 +182,12 @@ CATALOG_SOURCE=json npx @modelcontextprotocol/inspector .venv/bin/python mcp_ser
 
 ### Auf Render deployen
 
-Wenn der Agent lokal läuft, muss der MCP-Server nicht deployt werden, weil der Agent ihn selbst über stdio startet. Ein deployter Server lohnt sich nur, wenn der Client woanders läuft, z. B. ein Agent auf einem anderen Rechner oder ein MCP-Client mit Remote-URL.
-
-[render.yaml](render.yaml) enthält dafür neben dem Shop einen zweiten Web-Service, `projekt-nano-powerbank-mcp`. Er startet den Server mit Streamable HTTP:
-
-```sh
-python mcp_server.py --transport http --host 0.0.0.0 --port $PORT
-```
-
-Der Server ist danach unter `https://projekt-nano-powerbank-mcp.onrender.com/mcp` erreichbar. Die genaue Adresse zeigt das Render-Dashboard.
+Für lokale Agenten, Demo und Messreihen nicht nötig. Ein deployter Server lohnt sich nur, wenn der Client woanders läuft. [render.yaml](render.yaml) enthält den Shop und als zweiten Web-Service `projekt-nano-powerbank-mcp`, erreichbar unter `https://projekt-nano-powerbank-mcp.onrender.com/mcp`.
 
 - **Umgebungsvariablen**: `MCP_VARIANT` ist in `render.yaml` auf `B` gesetzt. `MONGODB_URI` fragt Render beim Anlegen ab (`sync: false`). Tragt denselben Wert wie beim Shop ein, damit beide Services dieselben Daten sehen.
 - **`--host 0.0.0.0` ist Pflicht.** Mit dem Standard `127.0.0.1` ist der Server von außen nicht erreichbar. Außerdem schaltet das SDK dann einen DNS-Rebinding-Schutz ein, der nur `localhost` als Host-Header annimmt.
-- **Kein Health-Check**: Weder `/` noch `/mcp` beantworten einen einfachen GET mit 200. Deshalb hat der Service keinen `healthCheckPath`.
-- **Free-Plan**: Nach etwa 15 Minuten ohne Anfragen fährt Render den Service herunter. Der erste Aufruf danach braucht dann rund eine Minute. Vor einer Vorführung einmal aufrufen. MCP-Sitzungen liegen im Speicher und gehen bei einem Neustart verloren. Der Client muss sich dann neu verbinden.
+- **Kein Health-Check**: Weder `/` noch `/mcp` beantworten einen einfachen GET mit 200.
+- **Free-Plan**: Nach etwa 15 Minuten ohne Anfragen fährt Render den Service herunter. Der erste Aufruf danach braucht rund eine Minute. MCP-Sitzungen liegen im Speicher und gehen dabei verloren.
 - **Offen erreichbar**: Der Server hat keine Anmeldung. Das ist vertretbar, weil alle Tools nur lesen und der Katalog ohnehin im Shop öffentlich ist. Jeder mit der URL kann die Tools aber aufrufen.
 - **Beide Varianten online**: Kopiert den Service-Block in `render.yaml`, z. B. mit dem Namen `projekt-nano-powerbank-mcp-a` und `MCP_VARIANT: A`. Jede Variante bekommt dann ihre eigene URL.
 
@@ -211,7 +197,7 @@ Den Agenten gegen den deployten Server laufen lassen (`--variant` muss zur Varia
 .venv/bin/python agent.py --mcp-url https://projekt-nano-powerbank-mcp.onrender.com/mcp --variant B "Nuvora Slim 10, höchstens 27 Euro"
 ```
 
-Mit dieser MCP-Adresse verlinkt der Agent auf den veröffentlichten Shop. Mit `--shop-url` oder `SHOP_URL` könnt ihr eine eigene Shop-Adresse setzen. [Shop auf Render](https://shop-projekt-ki.onrender.com)
+Der Agent verlinkt dann auf den veröffentlichten [Shop auf Render](https://shop-projekt-ki.onrender.com). Eine andere Adresse setzt `--shop-url` oder `SHOP_URL`.
 
 ## KI-Einkaufsagent
 
@@ -236,7 +222,7 @@ export CATALOG_SOURCE=json
 
 Den MCP-Server startet der Agent selbst. Mit `--variant A|B` wählt man die Schnittstelle, mit `--mode code|model+code|model`, wer die Vorgaben prüft. Mit `--channel web --mode model` liest der Agent statt der MCP-Tools nur die Website ([Kanalvergleich](docs/versuchsplan.md#v5-kanalvergleich)).
 
-Für OpenAI nutzt der Agent `gpt-6-luna` über Chat Completions. Er setzt `reasoning_effort="none"`, damit Luna die Shop-Funktionen aufrufen kann. [OpenAI-Konfiguration](docs/agent.md#openai-statt-ollama)
+Statt Ollama lässt sich OpenAI mit `gpt-6-luna` verwenden, das ist kostenpflichtig ([Konfiguration](docs/agent.md#openai-statt-ollama)).
 
 ## Tests
 
@@ -246,25 +232,28 @@ Für OpenAI nutzt der Agent `gpt-6-luna` über Chat Completions. Er setzt `reaso
 
 Die Tests setzen ihre Datenquelle selbst und laufen deshalb unabhängig davon, ob in der Shell `CATALOG_SOURCE` gesetzt ist. Sie brauchen weder Netz noch Sprachmodell.
 
-- Shop-Tests ([tests/test_shop.py](tests/test_shop.py)): MongoDB ist durch eine Fake-Collection ersetzt.
-- Die MCP-Tests prüfen beide Varianten über den In-Memory-Client des SDK mit dem lokalen Demokatalog. Für Sonderfälle wie „ausverkauft“ und „ohne Angebote“ verwenden sie zusätzliche Testdaten. [MCP-Tests](tests/test_mcp_server.py)
-- Agenten-Tests ([tests/test_agent.py](tests/test_agent.py)): derselbe echte Server und für den Web-Kanal die echte Website auf einem lokalen Port, aber ein simuliertes Sprachmodell.
-- [tests/test_trace.py](tests/test_trace.py): Detailansicht mit schwierigen Formulierungen, allen Aufträgen und allen Aufzeichnungen.
-- [tests/test_auswertung.py](tests/test_auswertung.py): das Auswertungsskript mit künstlichen Protokollen.
-- [tests/test_messreihen.py](tests/test_messreihen.py): Starten, Unterbrechen und Fortsetzen der Messreihen, Zeitgrenzen und Hardwarevergleich mit simuliertem Modell und simuliertem Ollama.
-- [tests/test_systeminfo.py](tests/test_systeminfo.py): Hardwareerkennung mit nachgestellten Ausgaben von macOS, Windows und einem Rechner ohne dedizierte Grafikkarte.
+| Datei | Prüft |
+|---|---|
+| [test_shop.py](tests/test_shop.py) | Website und Katalog, MongoDB durch eine Fake-Collection ersetzt |
+| [test_mcp_server.py](tests/test_mcp_server.py) | beide Varianten über den In-Memory-Client des SDK, Sonderfälle mit eigenen Testdaten |
+| [test_agent.py](tests/test_agent.py) | Agent mit echtem MCP-Server und echter Website, aber simuliertem Sprachmodell |
+| [test_trace.py](tests/test_trace.py) | Detailansicht mit schwierigen Formulierungen, allen Aufträgen und Aufzeichnungen |
+| [test_auswertung.py](tests/test_auswertung.py) | Auswertung mit künstlichen Protokollen |
+| [test_messreihen.py](tests/test_messreihen.py) | Starten, Unterbrechen, Fortsetzen, Zeitgrenzen und Hardwarevergleich mit simuliertem Ollama |
+| [test_systeminfo.py](tests/test_systeminfo.py) | Hardwareerkennung mit nachgestellten Ausgaben von macOS, Windows und einem Rechner ohne dedizierte Grafikkarte |
 
 ## Dokumentation
 
 | Dokument | Inhalt |
 |---|---|
 | [projektstand.md](docs/projektstand.md) | Anforderungen, Stand, offene Aufgaben |
+| [entscheidungen.md](docs/entscheidungen.md) | Warum das Projekt so gebaut ist: Alternativen, Vor- und Nachteile, Folgen |
 | [versuchsplan.md](docs/versuchsplan.md) | Forschungsfragen, Messreihen V1 bis V6, Befehle, Auswertung |
 | [hardware.md](docs/hardware.md) | Hardwarevergleich auf drei Rechnern, Einrichtung unter macOS und Windows, Zeitlimits |
 | [business.md](docs/business.md) | Business-Bezug und Reflexion, Grundlage für den Bericht |
-| [demo.md](docs/demo.md) | Ablauf der Vorführung, Aufzeichnungen, Ersatzablauf |
+| [demo.md](docs/demo.md) | Aufbau der Präsentation, Ablauf der Demo, Aufzeichnungen, Ersatzablauf |
 | [agent.md](docs/agent.md) | Aufbau, Regeln, Laufprotokoll, Konfiguration und Grenzen des Agenten |
 | [mcp_varianten.md](docs/mcp_varianten.md) | Unterschiede zwischen Variante A und B, Hypothesen |
 | [fallstricke.md](docs/fallstricke.md) | Stolperstellen im Katalog |
 | [vorstudien.md](docs/vorstudien.md) | Erfahrungen aus der Entwicklungsphase und daraus abgeleitete Verbesserungen |
-| [lernweg.md](docs/lernweg.md) | Entscheidungen, Alternativen, Versionen, Überraschungen |
+| [lernweg.md](docs/lernweg.md) | Überraschungen, Fehler, Versionen und Commits |

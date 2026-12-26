@@ -1,6 +1,6 @@
 """Fachlogik der MCP-Tools, unabhängig vom MCP-SDK.
 
-Aufteilung (Begründung in docs/lernweg.md):
+Aufteilung (Begründung in docs/entscheidungen.md):
 - catalog.py      liest die Daten. Die Website nutzt dasselbe Modul in ihrem eigenen Prozess
                   und liest damit dieselbe Quelle.
 - mcp_tools.py    (diese Datei) macht daraus strukturierte, JSON-taugliche Antworten.
@@ -76,11 +76,13 @@ def _split_brand(product: Product) -> tuple[str | None, dict]:
 # Gemeinsam für beide Varianten
 # ---------------------------------------------------------------------------
 
-def search_products(catalog: Catalog, query: str, max_results: int = 10) -> dict:
+def search_products(catalog: Catalog, query: str, max_results: int = MAX_RESULTS_LIMIT) -> dict:
     """Einfache Stichwortsuche über Name, Marke, Beschreibung, Kategorie und Zahlenmerkmale.
 
     Bewusst simpel und erklärbar: Jedes Suchwort, das im Produkttext vorkommt, gibt einen
-    Punkt; sortiert wird nach Punkten, dann nach ID. Eine leere Anfrage liefert alle Produkte.
+    Punkt; sortiert wird nach Punkten, dann nach ID. Eine leere Anfrage liefert alle Produkte,
+    höchstens max_results. Die Antwort sagt nicht, ob Treffer fehlen, deshalb gilt ohne Angabe
+    die Obergrenze: Kein Produkt des Demokatalogs fällt unbemerkt weg.
     """
     if not 1 <= max_results <= MAX_RESULTS_LIMIT:
         raise ShopToolError("invalid_argument", parameter="max_results",

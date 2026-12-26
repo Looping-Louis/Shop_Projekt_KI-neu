@@ -72,7 +72,7 @@ def _error_text_a(error: mcp_tools.ShopToolError) -> str:
 
 def register_variant_a(server: MCPServer) -> None:
     @server.tool(annotations=READ_ONLY)
-    def search_products(query: str, max_results: int = 10) -> dict[str, Any]:
+    def search_products(query: str, max_results: int = mcp_tools.MAX_RESULTS_LIMIT) -> dict[str, Any]:
         """Sucht Produkte."""
         return _call(lambda c: mcp_tools.search_products(c, query, max_results), _error_text_a)
 
@@ -110,7 +110,7 @@ def register_variant_b(server: MCPServer) -> None:
             "Suchbegriffe, z. B. Marke, Modellname oder Kapazität ('Nuvora', 'Travel 20', '20000'). "
             "Leerer Text liefert alle Produkte."))],
         max_results: Annotated[int, Field(ge=1, le=mcp_tools.MAX_RESULTS_LIMIT,
-                                          description="Maximale Anzahl Treffer (1-50).")] = 10,
+                                          description="Maximale Anzahl Treffer (1-50).")] = mcp_tools.MAX_RESULTS_LIMIT,
     ) -> dict[str, Any]:
         """Sucht Produkte (Powerbanks) im Katalog und liefert Kurzinfos ohne Preise.
 

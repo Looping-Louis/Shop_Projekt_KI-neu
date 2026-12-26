@@ -2,7 +2,7 @@
 
 Arbeitsgrundlage für den Bericht. Leitfrage der Projektbeschreibung: Was muss ein Shop über eine Schnittstelle anbieten, damit ein Assistent live gute Kaufentscheidungen vorbereiten kann, und wie weit tragen heutige Sprachmodelle dabei?
 
-**Stand 25.12.2026: Die Messreihen stehen aus.** Dieses Dokument trennt deshalb drei Arten von Aussagen:
+**Stand 26.12.2026: Die Messreihen stehen aus.** Dieses Dokument trennt deshalb drei Arten von Aussagen:
 
 | Kennzeichen | Bedeutung |
 |---|---|
@@ -22,8 +22,8 @@ Empfehlungen stehen hier noch keine. Sie entstehen erst aus den Ergebnissen ([We
 
 ### Mehrwert und Aufwand einer MCP-Schnittstelle
 
-- **Belegt:** Der MCP-Server umfasst rund 420 Zeilen auf dem vorhandenen Katalogmodul (`mcp_server.py`, `mcp_tools.py`). Auf dem kleinen Demo-Shop liefert die Website dieselben Angebotsdaten wie MCP-Variante B, ein Test vergleicht alle 42 Angebote. MCP ist nicht von allein sparsamer: Alle Seiten zusammen haben rund 17.400 Zeichen, dieselben Daten über Variante B ohne Filter rund 27.600.
-- **Belegt:** Nicht gemessen und nur beschreibbar sind Pflege, Betrieb, Absicherung und Versionswechsel. Das MCP-SDK änderte zwischen 1.x und 2.x seine Schnittstelle ([lernweg.md](lernweg.md#unerwartetes)).
+- **Belegt:** Der MCP-Server umfasst rund 420 Zeilen auf dem vorhandenen Katalogmodul (`mcp_server.py`, `mcp_tools.py`). Die Website des Demo-Shops liefert dieselben Angebotsdaten wie Variante B, und zwar kürzer als B ohne Filter ([V5](versuchsplan.md#v5-kanalvergleich)). MCP ist also nicht von allein sparsamer.
+- **Belegt:** Nicht gemessen und nur beschreibbar sind Pflege, Betrieb, Absicherung und Versionswechsel. Das MCP-SDK änderte zwischen 1.x und 2.x seine Schnittstelle ([lernweg.md](lernweg.md#mcp-server)).
 - **Erwartet:** Bei einem kleinen, sauberen Shop ist der Vorteil gering, bei großen oder uneinheitlichen Shops größer.
 - **Zu messen (V3, V5):** Trefferquote, falsche Angaben, Aufrufe, Token und Dauer über MCP A, MCP B und Website.
 
@@ -68,6 +68,7 @@ Empfehlungen stehen hier noch keine. Sie entstehen erst aus den Ergebnissen ([We
 - **Belegt:** Bei 7 von 12 Produkten ist der niedrigste Artikelpreis nicht der günstigste Gesamtpreis ([fallstricke.md](fallstricke.md)). Variante A nennt nur Einzelbeträge, B rechnet den Gesamtpreis aus.
 - **Belegt:** Eine Anforderung ohne eigenes Datenfeld kann das Programm nicht prüfen, obwohl die Information im Katalog steht. Beispiel: kostenloser Versand.
 - **Belegt:** Atlas enthielt zeitweise einen älteren Katalog ohne Verfügbarkeit. Mit dem damaligen Code hätte der Agent bei allen fünf Demo-Aufträgen kein passendes Angebot gefunden. Ein fehlendes Feld kann ein ganzes Sortiment unsichtbar machen.
+- **Belegt:** Auch eine ausführliche Beschreibung kann falsch sein. Variante B versprach „alle Produkte“ und lieferte ohne weitere Angabe nur zehn von zwölf. Aufgefallen ist das erst am 26.12. Beschreibungen einer Schnittstelle müssen getestet werden wie Code.
 - **Zu messen (V3):** ob das reichhaltige Bündel von B zu weniger Fehlern führt.
 
 ## Grenzen des Prototyps

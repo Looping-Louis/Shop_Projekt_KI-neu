@@ -848,6 +848,13 @@ def state_warnings(runs: list[dict], hardware: bool = False) -> list[str]:
                   if computer(run) == name and run["settings"]["llm"]["model"] and run.get("model_memory")}
         if len(splits) > 1:
             found.append(f"Auf {name} war das Modell verschieden verteilt: {', '.join(sorted(splits))}.")
+    # Ollama kürzt zu lange Eingaben ohne Meldung. Was dann fehlt, sähe wie ein Fehler des Modells aus.
+    tight = [run["file"] for run, item in zip(runs, versions) if item.get("context_length") and any(
+        (call.get("prompt_tokens") or 0) + (run["settings"]["llm"].get("max_tokens") or 0) > item["context_length"]
+        for call in run.get("llm_calls") or [])]
+    if tight:
+        found.append(f"{len(tight)} Läufe nahe an der Kontextgrenze, Ollama hat die Eingabe evtl. gekürzt: "
+                     f"{', '.join(tight[:5])}{' …' if len(tight) > 5 else ''}.")
     if asleep := sum(run.get("wall_seconds", 0) - run["seconds"] > 5 for run in runs):
         found.append(f"{asleep} Läufe, während derer der Rechner vermutlich im Ruhezustand war. Ihre Dauer ist zu kurz angegeben.")
     return found

@@ -203,6 +203,15 @@ class AuswertungTest(unittest.TestCase):
         self.assertIn("1 Läufe, während derer der Rechner vermutlich im Ruhezustand war", output)
         self.assertIn("Auf pc war das Modell verschieden verteilt: 100 % GPU, 40 % CPU / 60 % GPU", output)
 
+    def test_prompts_close_to_the_context_limit_are_reported(self):
+        def used(prompt_tokens):
+            item = run("T01", "empfehlung", "PB-001-A3", expected_offer_id="PB-001-A3", versions={"context_length": 16384},
+                       llm_calls=[{"prompt_tokens": 900}, {"prompt_tokens": prompt_tokens}])
+            item["settings"]["llm"]["max_tokens"] = 2048
+            return item
+        self.assertNotIn("Kontextgrenze", self.table([used(12674)]))
+        self.assertIn("1 Läufe nahe an der Kontextgrenze", self.table([used(12674), used(14400)]))
+
     def test_only_orders_limits_the_tables_to_a_subset(self):
         with tempfile.TemporaryDirectory() as directory:
             orders = Path(directory) / "teilmenge.json"

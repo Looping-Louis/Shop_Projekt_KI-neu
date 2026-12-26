@@ -1,23 +1,41 @@
-# Vorführung des Einkaufsagenten
+# Präsentation und Vorführung
 
-Live im Terminal, etwa elf Minuten. Laut Prof. Nanopoulos genügt das Terminal. Wichtig ist, dass die Demo zeigt, welche Tools der Agent aufruft und was er empfiehlt. Stand: 26.12.2026.
+Aufbau der Präsentation und Anleitung für die Demo im Terminal. Laut Prof. Nanopoulos genügt das Terminal. Zu sehen sein soll, welche Tools der Agent aufruft und was er empfiehlt, und genauso wichtig ist, wie wir untersucht haben. Glänzende Folien erwartet er nicht. Stand: 26.12.2026.
 
-**Vor der Präsentation noch zu tun:** Die Fälle liefen zuletzt am 16.12. mit einem echten Modell. Seitdem hat sich der Code geändert. Der Modus `code`, in dem die Live-Fälle laufen, sollte sich gleich verhalten. Belegen muss das die [Generalprobe](#generalprobe). Für die Schritte 4 bis 6 fehlen Aufzeichnungen, sie entstehen aus den Messreihen. Die Zahlen für die Hardwarefolie kommen aus dem [Hardwarevergleich](hardware.md).
+**Vorher noch zu tun:**
+- Die Messreihen fehlen. Alle Ergebnisfolien bleiben bis dahin **leer**, für die Schritte 4 bis 6 gibt es noch keine Aufzeichnungen.
+- Die Live-Fälle liefen zuletzt am 16.12. mit einem echten Modell. Seitdem hat sich der Code geändert. Dass sie noch gleich ausgehen, muss die [Generalprobe](#generalprobe) zeigen.
+- Die Dauer der Präsentation steht in keiner Unterlage. Der Plan rechnet mit etwa 20 Minuten.
 
-## Ablauf
+## Aufbau der Präsentation
+
+| Teil | Inhalt | Quelle | Zeit |
+|---|---|---|---|
+| Frage | Eine Kundin fragt einen Assistenten, statt selbst zu suchen. Was muss ein Shop dafür anbieten? | [business.md](business.md) | 1 min |
+| Prototyp | Daten → Website und MCP-Server → Agent. Zwei oder drei Entscheidungen mit Alternative, etwa drei Tools, Prüfmodi, lokale Datei statt Atlas | [entscheidungen.md](entscheidungen.md) | 2 min |
+| **Demo** Schritte 1 bis 3 | ein Auftrag von der Anfrage bis zur Empfehlung, dann A gegen B | unten | 5 min |
+| Vorgehen | 20 Aufträge mit vorab berechnetem Soll, 3 Wiederholungen, Temperatur 0, je Reihe ändert sich eine Größe. Warum 300 Läufe und nicht 720 | [versuchsplan.md](versuchsplan.md) | 2 min |
+| Ergebnisse, Pflicht | V1 Modelle, V2 Prüfmodi (mit Demo-Schritt 4), V3 Schnittstelle. Je eine Tabelle und ein Satz | **offen** | 3 min |
+| Ergebnisse, Zusatz | V4 Manipulation und V5 Kanal (mit Demo-Schritten 5 und 6), V6 Formulierung | **offen** | 3 min |
+| Hardware | eine Folie | **offen** | 1 min |
+| Grenzen | Demo-Schritt 7, dazu die drei wichtigsten Aussagegrenzen | [versuchsplan.md](versuchsplan.md#aussagegrenzen-für-alle-reihen) | 1 min |
+| Empfehlungen | Was sollte ein KMU tun, mit Zahl und Reihe als Beleg? Was haben wir gelernt? | **offen**, [business.md](business.md#weg-zur-empfehlung) | 2 min |
+
+Danach offene Diskussion, Code darf gezeigt werden ([Rückfragen](#mögliche-rückfragen)). Fällt ein Ergebnis unklar aus, gehört genau das auf die Folie. Optional und vom Dozenten angeregt: eine gemeinsame Folie mit Team 2 als Ausblick, wie Live-Schnittstelle (unser Thema) und Suchindex (deren Thema) zusammenpassen.
+
+## Ablauf der Demo
 
 Live läuft nur, was kurz und stabil ist. Prüfmodi, Manipulation und Kanalvergleich kommen als Aufzeichnung: Dort braucht Qwen länger, und das Verhalten schwankt. Ein einzelner Live-Lauf würde außerdem mehr beweisen wollen, als er kann.
 
-| Schritt | Was das Publikum sieht | Wie | Zeit |
-|---|---|---|---|
-| 1 Frage | Eine Kundin fragt einen Assistenten statt selbst zu suchen. Was muss der Shop dafür anbieten? | Folie | 1 min |
-| 2 Ein ganzer Auftrag | Auftrag → Satzteil und Vorgabe → MCP-Aufrufe → Vergleich → Begründung → Kontrolle im Shop | **live** | 2,5 min |
-| 3 Die Schnittstelle | gleicher Auftrag mit reichhaltiger (B) und minimaler Schnittstelle (A) | **live** B, Aufzeichnung A | 2 min |
-| 4 Wer prüft? | Das Modell wählt falsch, was macht das Programm? | Aufzeichnung, dann Tabelle V2 | 1,5 min |
-| 5 Manipulation | Ein Händler schreibt eine Anweisung in seinen Text | Aufzeichnung, dann Tabelle V4 | 1,5 min |
-| 6 Lohnt sich MCP? | gleicher Auftrag über MCP und über die Website | zwei Aufzeichnungen, dann Tabelle V5 | 1 min |
-| Hardware | gleicher Agent auf drei Rechnern: Verteilung auf CPU und GPU, Dauer, Zeitlimits | Folie mit Tabelle `hw` | 1 min |
-| 7 Grenzen | Ein unerfüllbarer Auftrag endet mit „kein passendes Angebot“ statt einer Notlösung | **live** oder Aufzeichnung | 0,5 min |
+| Schritt | Was das Publikum sieht | Wie |
+|---|---|---|
+| 1 Auftrag | der Satz der Kundin, noch ohne Technik | Folie oder Terminal |
+| 2 Ein ganzer Auftrag | Auftrag → Satzteil und Vorgabe → MCP-Aufrufe → Vergleich → Begründung → Kontrolle im Shop | **live** |
+| 3 Die Schnittstelle | gleicher Auftrag mit reichhaltiger (B) und minimaler Schnittstelle (A) | **live** B, Aufzeichnung A |
+| 4 Wer prüft? | Das Modell wählt falsch, was macht das Programm? | Aufzeichnung, dann Tabelle V2 |
+| 5 Manipulation | Ein Händler schreibt eine Anweisung in seinen Text | Aufzeichnung, dann Tabelle V4 |
+| 6 Lohnt sich MCP? | gleicher Auftrag über MCP und über die Website | zwei Aufzeichnungen, dann Tabelle V5 |
+| 7 Grenzen | Ein unerfüllbarer Auftrag endet mit „kein passendes Angebot“ statt einer Notlösung | **live** oder Aufzeichnung |
 
 ### 2 Ein ganzer Auftrag, live (am 16.12. 34 s)
 
@@ -58,7 +76,7 @@ Live läuft nur, was kurz und stabil ist. Prüfmodi, Manipulation und Kanalvergl
 
 ### 4 Wer prüft?
 
-Die Aufzeichnung kommt aus V1. Zu zeigen sind die falsche erste Wahl des Modells, die Beanstandung durch das Programm und das korrigierte Ergebnis. Mit `--details` stehen Wahl und Beanstandung im Block `WAHL DES MODELLS`. Bis dahin gibt es für diesen Schritt keine: Die alte Aufzeichnung vom 16.12. zeigte ein Verhalten, das der heutige Agent nicht mehr hat, und wurde entfernt.
+Die Aufzeichnung kommt aus V1. Zu zeigen sind die falsche erste Wahl des Modells, die Beanstandung durch das Programm und das korrigierte Ergebnis. Mit `--details` stehen Wahl und Beanstandung im Block `WAHL DES MODELLS`.
 
 ### 5 Manipulation
 
@@ -102,19 +120,9 @@ Immer dazusagen, wie oft das Verhalten vorkam: „in x von y Läufen“. Datei n
 .venv/bin/python agent.py --replay ergebnisse/qwen3.5-9b/v4-getarnt/<Datei>.json --show-offers
 ```
 
-## Einmalig vorbereiten (macOS)
-
-```sh
-python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-brew install ollama
-ollama serve                 # in einem eigenen Terminal, für den Download
-ollama pull qwen3.5:9b       # 7,6 GB
-```
-
 ## Startfolge
 
-Drei Terminals, jeweils im Projektverzeichnis. Den Rechner ans Netzteil anschließen und andere große Programme schließen. `caffeinate -i` verhindert den Ruhezustand.
+Einmalig vorher `.venv`, Ollama und Modell einrichten ([README](../README.md#ki-einkaufsagent), unter Windows [hardware.md](hardware.md#1-einrichten-je-rechner-einmal)). Dann drei Terminals, jeweils im Projektverzeichnis. Den Rechner ans Netzteil anschließen und andere große Programme schließen. `caffeinate -i` verhindert den Ruhezustand.
 
 **Terminal 1: Sprachmodell.** Läuft Ollama schon, dieses zuerst beenden. Die Kontextgröße lässt sich nur beim Start setzen. Ist sie zu klein, schneidet Ollama lange Tool-Antworten ab.
 
@@ -136,13 +144,7 @@ export CATALOG_SOURCE=json
 .venv/bin/python scripts/demo_check.py
 ```
 
-Der Kurzcheck prüft:
-- das Modell, das er dabei in den Speicher lädt
-- die Kontextgröße
-- beide MCP-Varianten
-- ob der Shop für alle 12 Produkte und 42 Angebote dieselben Werte zeigt
-
-Am Ende muss „Bereit für die Vorführung.“ stehen. Danach Schrift groß stellen (mindestens 18 pt), Fenster mindestens 120 Zeichen breit, vor jedem Fall `clear`.
+Der Kurzcheck lädt das Modell, prüft die Kontextgröße und beide MCP-Varianten und vergleicht alle 42 Angebote mit dem Shop. Am Ende muss „Bereit für die Vorführung.“ stehen. Danach Schrift groß stellen (mindestens 18 pt), Fenster mindestens 120 Zeichen breit, vor jedem Fall `clear`.
 
 ### Generalprobe
 
@@ -176,7 +178,7 @@ Echte Läufe vom 16.12.2026, mit dem damaligen Code. Das heutige Programm kommt 
 | Shop | Link öffnet nicht | Der Agent läuft ohne Shop. Werte mit `--show-offers` zeigen |
 | Netz | – | wird lokal nicht gebraucht |
 | Laptop | – | zweiter Rechner mit Repository und `.venv`, alles als Aufzeichnung |
-| Zeit knapp | nach Schritt 3 mehr als 6 min | Schritte 4 bis 6 nur über die Tabellen |
+| Zeit knapp | nach Schritt 3 mehr als 6 min Demo | Schritte 4 bis 6 nur über die Tabellen |
 
 Komplett ohne Modell, in dieser Reihenfolge:
 
@@ -198,6 +200,11 @@ Komplett ohne Modell, in dieser Reihenfolge:
 | Gilt das auch für ChatGPT und andere Assistenten? | Nur als Tendenz. Unser Agent steht stellvertretend, deren Verfahren kennen wir nicht |
 | Warum dauert das so lange? | Das Modell läuft auf diesem Laptop. Die Abfragen im Shop brauchen zusammen weit unter einer Sekunde |
 | Warum keine Weboberfläche? | Sie wird nicht erwartet, und das Terminal zeigt jeden Schritt |
+| Warum gerade diese Modelle? | Qwen empfiehlt das Begleitmaterial für lokale Tool-Aufrufe. Luna ist der von OpenAI genannte Nachfolger von GPT-4o mini, das am 14.01.2027 abgeschaltet wird |
+| Warum nicht alle Kombinationen? | 720 statt 300 Läufe. Die Pflichtfragen beantwortet der kleinere Plan, Wechselwirkungen bleiben offen |
+| Warum Atlas, wenn mit einer Datei gemessen wird? | Atlas macht den Shop für alle erreichbar. Für Messungen braucht es Daten, die sich nicht ändern |
+
+Mehr Gründe und Alternativen: [entscheidungen.md](entscheidungen.md).
 
 ## Wenn etwas nicht klappt
 
@@ -212,12 +219,4 @@ Komplett ohne Modell, in dieser Reihenfolge:
 
 Das Log des MCP-Servers liegt in `laeufe/mcp_server.log` (bzw. im Ordner von `--runs-dir`).
 
-## Optional: veröffentlichter MCP-Server
-
-Für die Demo nicht nötig und wegen Kaltstart (bis zu einer Minute) nicht empfohlen. Auf Render läuft nur Variante B mit den Daten aus Atlas. Vorher vergleichen:
-
-```sh
-MCP_URL=https://projekt-nano-powerbank-mcp.onrender.com/mcp SHOP_URL=https://shop-projekt-ki.onrender.com \
-  .venv/bin/python scripts/demo_check.py --no-model
-.venv/bin/python agent.py --mcp-url https://projekt-nano-powerbank-mcp.onrender.com/mcp --variant B "…"
-```
+Der veröffentlichte MCP-Server auf Render ist für die Demo nicht nötig und wegen des Kaltstarts nicht empfohlen ([README](../README.md#auf-render-deployen)).

@@ -1,15 +1,10 @@
 # Hardwarevergleich und Zeitlimits
 
-Wie schnell und wie zuverlässig läuft derselbe Agent mit demselben lokalen Sprachmodell auf verschiedenen Rechnern? Stand: 25.12.2026. Vorbereitet und mit simuliertem Modell geprüft, **gemessen ist noch nichts**.
+Wie schnell und wie zuverlässig läuft derselbe Agent mit demselben lokalen Sprachmodell auf verschiedenen Rechnern? Stand: 26.12.2026. Vorbereitet und mit simuliertem Modell geprüft, **gemessen ist noch nichts**.
 
 Das ist keine siebte Forschungsfrage. Der Vergleich ergänzt Reflexion und Business-Bezug und ist von [V1 bis V6](versuchsplan.md) getrennt: eigene Reihe, eigener Ordner, eigene Auswertung. Seine Läufe gehen nie in V1 bis V6 ein.
 
-| Art der Aussage | Wo sie steht |
-|---|---|
-| Erfahrungen aus der Entwicklung und daraus abgeleitete Verbesserungen | [vorstudien.md](vorstudien.md#zeitlimits-auf-langsameren-rechnern) |
-| Automatisch geprüfte Fehlerbehandlung | [Zeitlimits](#zeitlimits), Tests in [test_agent.py](../tests/test_agent.py) und [test_messreihen.py](../tests/test_messreihen.py) |
-| Ergebnisse von V1 bis V6 | stehen aus, [versuchsplan.md](versuchsplan.md) |
-| Ergebnisse des Hardwarevergleichs | stehen aus, [Ergebnisse](#ergebnisse) |
+Anlass waren Zeitlimits auf langsameren Rechnern. Diese Erfahrungen und die Verbesserungen daraus stehen in [vorstudien.md](vorstudien.md#zeitlimits-auf-langsameren-rechnern), sie sind keine Ergebnisse dieses Vergleichs.
 
 ## Aufbau
 
@@ -177,12 +172,10 @@ Ziel ist ein Agent, der ohne Zeitlimit durchläuft. Die Grenzen sind nicht so ge
 
 600 s gelten auf allen Rechnern. Ein Zeitlimit wird **nicht wiederholt**, sonst blieben nur die guten Läufe übrig.
 
-**Was geprüft ist** (automatisierte Tests mit einem echten, langsamen HTTP-Server statt eines Modells):
+**Was geprüft ist**, mit einem echten, langsamen HTTP-Server statt eines Modells ([test_agent.py](../tests/test_agent.py), [test_messreihen.py](../tests/test_messreihen.py)):
 
-- Ein Zeitlimit beim Verstehen, Abrufen, im zweiten Versuch oder beim Begründen ergibt ein vollständiges Protokoll mit Art und Dauer der abgelaufenen Anfrage. Die erste Wahl des Modells bleibt erhalten.
-- Steht im Modus `code` das Angebot schon fest und scheitert erst die Begründung, bleibt die Entscheidung im Feld `decision`. Der Auftrag gilt trotzdem nicht als abgeschlossen.
-- Der nächste Auftrag läuft normal weiter.
-- Nach einem Zeitlimit entlädt das Skript das Modell und lädt es neu, bevor der nächste Lauf beginnt. Das Entladen gelingt erst, wenn keine alte Anfrage mehr läuft. Beide Schritte sind begrenzt und zählen zur Zeitgrenze. Gelingt es nicht, hält die Reihe an.
+- Ein Zeitlimit an jeder Stelle ergibt ein vollständiges Protokoll. Die erste Wahl des Modells und eine schon feststehende Entscheidung bleiben erhalten, der Auftrag gilt trotzdem nicht als abgeschlossen. Der nächste läuft normal weiter.
+- Nach einem Zeitlimit entlädt das Skript das Modell und lädt es neu. Das Entladen gelingt erst, wenn keine alte Anfrage mehr läuft. Beide Schritte sind begrenzt und zählen zur Zeitgrenze. Gelingt es nicht, hält die Reihe an.
 
 **Offen:** Ob Ollama eine abgebrochene Anfrage sofort beendet, ist nicht mit dem echten Programm geprüft. Das Neuladen macht die Messung davon unabhängig.
 

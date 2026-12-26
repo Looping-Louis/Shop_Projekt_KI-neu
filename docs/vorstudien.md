@@ -6,7 +6,7 @@ Die alten Protokolle liegen nicht im Repository. Erhalten sind sechs [Demo-Aufze
 
 ## Zeitlimits auf langsameren Rechnern
 
-Das Team hat den Agenten auf einem Firmenlaptop, einem MacBook Air und einem Windows-PC ausgeführt. **Beobachtet, aber nicht protokolliert:** Auf langsameren Rechnern liefen einzelne Aufträge in Zeitlimits. Dadurch entstanden teils falsche Testergebnisse und unvollständige Protokolle. Auf schnellen Rechnern fiel das nicht auf. Von Firmenlaptop und Windows-PC gibt es keine Protokolle, Zahlen dazu nennt das Projekt deshalb nicht.
+Das Team hat den Agenten auf einem Firmenlaptop, einem MacBook Air und einem Windows-PC ausgeführt. **Beobachtet, aber nicht protokolliert:** Auf langsameren Rechnern liefen einzelne Aufträge in Zeitlimits. Dadurch entstanden teils falsche Testergebnisse und unvollständige Protokolle. Auf schnellen Rechnern fiel das nicht auf. Von Firmenlaptop und Windows-PC gibt es keine Protokolle, deshalb nennen wir keine Zahlen.
 
 Am 25.12. haben wir die Fehlerbehandlung daraufhin mit simulierten langsamen Servern untersucht:
 

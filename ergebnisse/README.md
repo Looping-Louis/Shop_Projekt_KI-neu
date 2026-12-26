@@ -1,6 +1,6 @@
 # Messergebnisse
 
-Laufprotokolle der Versuchsreihen V1 bis V6, ein Ordner je Modell und Reihe, zum Beispiel `qwen3.5-9b/v1-qwen`. Die Ordner legt [scripts/messreihen.py](../scripts/messreihen.py) beim Start an. Stand 25.12.2026: noch keine Läufe. Ausgewertet werden nur neue Läufe, ältere gehören nicht hierher.
+Laufprotokolle der Versuchsreihen V1 bis V6, ein Ordner je Modell und Reihe, zum Beispiel `qwen3.5-9b/v1-qwen`. Die Ordner legt [scripts/messreihen.py](../scripts/messreihen.py) beim Start an. Stand 26.12.2026: noch keine Läufe. Ausgewertet werden nur neue Läufe, ältere gehören nicht hierher.
 
 `hardware/` enthält getrennt davon den [Hardwarevergleich](../docs/hardware.md): `runden.json` mit der festgelegten Rundenzahl (`null`, solange nicht kalibriert) und je Rechner einen Ordner mit `hardware.json` und den Reihen `hw-kalibrierung` und `hw`. Dort liegt neben den Protokollen `verlauf.json` mit Messzeit, Ladezeiten und Tempoproben. Auch diese Dateien nicht ändern, sonst stimmt die Zeitgrenze nicht.
 
