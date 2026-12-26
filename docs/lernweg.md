@@ -95,7 +95,7 @@ Stand: 12.12.2026.
 
 # KI-Einkaufsagent
 
-Entscheidungen stehen ausführlich in [agent.md](agent.md), Läufe in [vorstudien.md](vorstudien.md). Hier nur, was unterwegs überrascht hat.
+Entscheidungen stehen ausführlich in [agent.md](agent.md), Erfahrungen mit echten Modellen in [vorstudien.md](vorstudien.md). Hier nur, was unterwegs überrascht hat.
 
 ## Verwendete Versionen
 
@@ -162,10 +162,19 @@ Entscheidungen stehen ausführlich in [agent.md](agent.md), Läufe in [vorstudie
 ## Vorbereitung der Messreihen am 25.12.2026
 
 - **Der erste Start einer Messreihe brachte 20 leere Protokolle.** Am 18.12. lief `agent.py --orders`, während Ollama nicht erreichbar war, und arbeitete trotzdem alle Aufträge ab. Jetzt hält eine Reihe bei einem Ausfall an und lässt sich fortsetzen. Ein Ausfall zählt nicht als Fehler des Modells, ein Zeitlimit schon.
-- **Ein Ergebnis ohne Beleg ist keins.** Von zwei Läufen über den Testsatz war „je 18 von 20“ notiert. Das Archiv des ersten ist beschädigt, die Protokolle des zweiten fehlen. Die Zahl steht jetzt nur noch als unbelegt in den [Vorstudien](vorstudien.md#läufe-mit-dem-testsatz-am-18122026). Messreihen kommen künftig als einzelne Dateien ins Repository.
+- **Ein Ergebnis ohne Beleg ist keins.** Von zwei frühen Läufen über den Testsatz war nur eine Trefferquote notiert. Das Archiv des ersten ist beschädigt, die Protokolle des zweiten fehlen. Die Zahl verwenden wir nicht mehr. Messreihen kommen künftig als einzelne Dateien ins Repository.
 - **„Gleicher Code“ musste das Protokoll selbst wissen.** Bisher stand der Commit nur auf dem Papier. Jeder Lauf hält ihn jetzt fest, und zwar den letzten, der Code oder Daten geändert hat. Sonst hätte schon das Committen der ersten Ergebnisse wie ein neuer Stand ausgesehen.
 - **Gleicher Code heißt nicht gleiche Bedingungen.** Weil Läufe aus V1 und V2 auch für V3 bis V6 zählen, müssen Modellstand, Kontext und Einstellungen über alle Reihen gleich sein. Zuerst verglich das Skript zwischen den Reihen nur den Codestand. Ein Update von Ollama zwischen zwei Nächten wäre nicht aufgefallen.
 - **Fehlermeldungen können Geheimnisse enthalten.** Bei einem falschen Schlüssel kann die Meldung des Anbieters Teile davon oder die Organisation nennen. Das Protokoll enthält deshalb bei 401, 403 und 429 nur einen eigenen Text.
+
+## Hardware und Zeitlimits am 25.12.2026
+
+- **Langsame Rechner zeigten Fehler, die auf schnellen niemand sah.** Einzelne Aufträge liefen auf langsameren Rechnern in Zeitlimits. Zuerst sah das nach einem Problem der Geschwindigkeit aus. Beim Nachstellen mit einem künstlich langsamen Server fanden wir sieben Schwachstellen in Protokoll, Auswertung und Fehlerbehandlung ([Übersicht](vorstudien.md#zeitlimits-auf-langsameren-rechnern)).
+- **„Nicht fertig“ ist etwas anderes als „falsch“.** Eine einzige Trefferquote vermischt beides. Jetzt gibt es drei Kennzahlen: Gesamterfolg, Empfehlungsqualität und technische Zuverlässigkeit.
+- **Fehler können auch die Dauer verfälschen.** Ein Zeitlimit von 600 s im Mittelwert sagt nur, wie lange gewartet wurde. Lässt man solche Läufe einfach weg, wirkt der langsame Rechner zu schnell. Deshalb steht dabei, wie viele Aufträge vergleichbar waren.
+- **Eine Testfrage beweist nicht, dass das Modell frei ist.** Ollama kann sie beantworten, während die alte Anfrage noch rechnet. Entladen lässt sich das Modell dagegen erst, wenn nichts mehr läuft.
+- **Auch die Messsteuerung gehört zum Versuch.** Der Codestand umfasste zuerst nur den Agenten. Einstellungen, Reihenfolge und Zeitgrenzen stehen aber in einem Skript. Sein Stand ist jetzt in jedem Protokoll. Die Rundenzahl liegt dafür in einer eigenen Datei, sonst hätte ihr Eintrag wie eine Änderung der Messung ausgesehen.
+- **Zwei Aufträge sind keine Runde.** Die Kalibrierung sollte erst mit zwei Aufträgen auskommen. Deren Mittel passte zufällig gut, aber die Aufträge dauern sehr verschieden lang. Eine ganze Runde braucht keine Hochrechnung.
 
 # Testsatz, Regeln und Modelle
 

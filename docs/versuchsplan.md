@@ -1,6 +1,8 @@
 # Versuchsplan für den Bericht
 
-Welche Versuchsreihen das Projekt braucht, wie sie gestartet werden und wie lange sie dauern. Grundlage sind die Projektbeschreibung (§ 2.3, § 2.4, § 1.7) und die Antwort von Prof. Nanopoulos auf die Fragen des Teams. Stand: 25.12.2026. Alles ist vorbereitet, **gemessen ist noch nichts**. Den Fortschritt zeigt `scripts/messreihen.py status`.
+Welche Versuchsreihen das Projekt braucht, wie sie gestartet werden und wie lange sie dauern. Grundlage sind die Projektbeschreibung (§ 2.3, § 2.4, § 1.7) und die Antwort von Prof. Nanopoulos auf die Fragen des Teams. Stand: 25.12.2026. Alles ist vorbereitet, **gemessen ist noch nichts**. Den Fortschritt zeigt `scripts/messreihen.py status`. Verwendet werden ausschließlich neue Läufe mit dem Stand dieses Plans, ältere zählen nicht ([Entwicklungsphase](vorstudien.md)).
+
+Der [Hardwarevergleich](hardware.md) auf drei Rechnern ist keine Forschungsfrage und steht getrennt davon.
 
 ## Was die Antwort des Professors festlegt
 
@@ -30,13 +32,15 @@ Diese Größen gelten für alle Reihen. Ändert sich eine davon, sind die Läufe
 | Grenzen | höchstens 8 Abrufrunden, 2.048 Token je Antwort, 600 s je Anfrage | `settings` |
 | MCP-Server | lokal über stdio, vom Agenten gestartet | `settings.data.mcp` |
 | Python, `mcp`, `openai`, Ollama | wie beim ersten Lauf, für alle Reihen | `versions` |
-| Betriebssystem | möglichst gleich. Bei Abweichungen warnt die Auswertung | `versions.system` |
+| Messsteuerung (`messreihen.py`, `demo_check.py`) | ein Commit für alle Reihen | `series.control` |
+| Rechner | einer für alle lokalen Reihen | `hardware`, `versions.system` |
 
 [scripts/messreihen.py](../scripts/messreihen.py) setzt diese Werte selbst und startet nur, wenn Code und Daten committet sind. Vor dem Start vergleicht es außerdem die vorhandenen Läufe **aller** Reihen mit dem jetzigen Stand und hält bei einer Abweichung an:
 
 | Was | Muss gleich sein |
 |---|---|
-| Code, Python, `mcp`, `openai` | in allen Reihen |
+| Code, Messsteuerung, Python, `mcp`, `openai` | in allen Reihen |
+| Rechner | in allen lokalen Reihen |
 | Temperatur, Denkmodus, Token- und Zeitgrenze, Abrufrunden | in allen Reihen, Seed in allen lokalen |
 | Ollama-Version, Kontextgröße | in allen lokalen Reihen |
 | Kennung des Modells (`model_digest`) | in allen Reihen mit demselben lokalen Modell |
@@ -45,6 +49,18 @@ Diese Größen gelten für alle Reihen. Ändert sich eine davon, sind die Läufe
 Eine fehlende Angabe gilt als Abweichung. Vor jedem einzelnen Lauf prüft das Skript die Versionen noch einmal, damit etwa ein Neustart von Ollama mit anderem Kontext auffällt. Welchen Stand Luna hat, bestimmt der Anbieter. Nennt er bei den Anfragen verschiedene Modellnamen, warnt die Auswertung. Ändert er das Modell unter gleichem Namen, ist das nicht erkennbar.
 
 Atlas bleibt außen vor. Dort kann das Team die Daten ändern, die lokale Datei ist dagegen über den Commit eingefroren. Nach dem Upload am 16.12. waren beide inhaltlich gleich, prüfen lässt sich das mit dem Kurzcheck ([README](../README.md#demokatalog-nach-atlas-übernehmen)).
+
+### Welcher Stand wo steht
+
+| Teil | Dateien | Nachweis | Darf er sich ändern? |
+|---|---|---|---|
+| Agent und Daten | `*.py`, Kataloge, `testsatz*.json`, `requirements.txt`, Website | `versions.code` in jedem Protokoll | nein, das Skript hält an |
+| Messsteuerung | `scripts/messreihen.py`, `scripts/demo_check.py`. Dort stehen Einstellungen, Reihenfolge und Zeitgrenzen | `series.control` in jedem Protokoll | nein, das Skript hält an |
+| Versuchskonfiguration | Reihe, Wiederholungen, alle Einstellungen | `series` und `settings` in jedem Protokoll, verglichen mit dem Soll | nein |
+| Rundenzahl des Hardwarevergleichs | `ergebnisse/hardware/runden.json` | `series.rounds`, die Datei muss committet sein | einmal, nach der Kalibrierung. V1 bis V6 sind davon nicht betroffen |
+| Auswertung | `scripts/auswertung.py` | Zeile „Ausgewertet mit Stand …“ über den Tabellen | ja. Sie ändert keine Läufe und lässt sich auf alle Protokolle neu anwenden |
+
+Wird die Auswertung nach den ersten Ergebnissen geändert, alle Tabellen neu erzeugen und die Änderung im Bericht nennen. Tabellen im Bericht nur mit committetem Stand erzeugen.
 
 ## Testsatz
 
@@ -78,9 +94,9 @@ Jeder Auftrag läuft dreimal. Die Reihenfolge in der Tabelle ist auch die empfoh
 | `v6-sprache` | V6 Formulierung | Qwen | B | `model` | 9 × 2 Fassungen | 54 | 1,7 h | 0 |
 | **Summe** | | | | | | **462** | **13 h** | **unter 0,50 $** |
 
-**Dauer.** Die Schätzung beruht auf Vorstudien auf einem Apple M4 mit 24 GB: `model+code` brauchte am 18.12. im Mittel 124 s je Lauf, `code` am 16.12. 15 bis 74 s bei einfacheren Aufträgen. Für Modus `model`, Variante A und die Website gibt es auf dem heutigen Stand noch keine Messwerte. Realistisch sind 11 bis 18 Stunden, also zwei Nächte. Nach den ersten Läufen rechnet `status` mit den gemessenen Zeiten weiter.
+**Dauer.** Das sind Planungswerte für einen Apple M4 mit 24 GB aus der Entwicklungsphase, keine Ergebnisse. Auf einem anderen Rechner können sie stark abweichen. Für Modus `model`, Variante A und die Website gibt es auf dem heutigen Stand noch keine Messwerte. Realistisch sind 11 bis 18 Stunden, also zwei Nächte. Nach den ersten Läufen rechnet `status` mit den gemessenen Zeiten weiter.
 
-**Kosten.** Ein Lauf brauchte mit Qwen im Mittel rund 16.100 Eingabe- und 1.000 Ausgabetoken. Bei Luna-Preisen von 0,10 $ je Million Eingabe- und 0,50 $ je Million Ausgabetoken ([Preisliste](https://developers.openai.com/api/docs/pricing), abgerufen am 25.12.2026) sind das für 60 Läufe etwa 0,13 $. Luna kann mehr Token brauchen, deshalb die Reserve. Den genauen Wert zeigt der erste Lauf.
+**Kosten.** Als Planungswert dienen rund 16.100 Eingabe- und 1.000 Ausgabetoken je Lauf, gezählt mit Qwen in der Entwicklungsphase. Bei Luna-Preisen von 0,10 $ je Million Eingabe- und 0,50 $ je Million Ausgabetoken ([Preisliste](https://developers.openai.com/api/docs/pricing), abgerufen am 25.12.2026) sind das für 60 Läufe etwa 0,13 $. Luna kann mehr Token brauchen, deshalb die Reserve. Den genauen Wert zeigt der erste Lauf.
 
 ### Welche Läufe doppelt zählen
 
@@ -97,8 +113,8 @@ In `model+code` wählt das Modell ein Angebot. Das Programm prüft dessen Pflich
 
 **Warum Qwen für V2.** Ein Modell genügt laut Professor, die Wahl ist zu begründen:
 - Qwen kostet nichts und läuft lokal, Auftrag und Daten bleiben auf dem Rechner. Das passt zur KMU-Frage nach Kosten und Datenschutz (§ 1.4).
-- In der [Vorstudie](vorstudien.md#wer-entscheidet-läufe-mit-richtigem-ergebnis) lag Qwen in den Modellmodi bei 4 bis 5 von 5 Aufträgen, also nah am Programm, aber nicht fehlerfrei. Genau dort lässt sich zeigen, was die Prüfung im Code bringt.
-- Llama rief in der Vorstudie nie selbst `get_offers` auf. In den Modellmodi läge es nahe 0, der Vergleich würde dann vor allem den fehlenden Abruf messen.
+- In der [Entwicklungsphase](vorstudien.md#wo-fehler-entstanden) bearbeitete Qwen Aufträge selbstständig, machte beim Auswählen aber Fehler. Genau dort lässt sich zeigen, was die Prüfung im Code bringt.
+- Llama rief damals selbst keine Angebote ab. In den Modellmodi würde der Vergleich dann vor allem den fehlenden Abruf messen.
 
 **Llama ist optional** (`v1-llama`, 60 Läufe, etwa 0,8 h). Verlangt sind zwei Modelle, idealerweise ein kommerzielles und ein lokales. Das decken Luna und Qwen ab. Ein zweites lokales Modell kann zeigen, ob sich Aussagen zu Qwen auf kleinere Modelle übertragen lassen.
 
@@ -302,7 +318,8 @@ Nicht als Fehler zählt, was der Auftrag offen lässt:
 - **Das Soll folgt denselben Regeln wie das Programm** ([Bewertungsregeln](agent.md#bewertungsregeln)). Es wurde getrennt berechnet, teilt aber deren Auslegung, etwa „späteste Lieferung zählt“.
 - **Drei Wiederholungen bei Temperatur 0** zeigen, ob ein Ergebnis stabil ist. Sie sind keine unabhängigen Stichproben. Berichtet werden Anzahlen je Auftrag, keine Signifikanz.
 - **Ein kleiner, sauberer, erfundener Katalog.** Die Ergebnisse zeigen Tendenzen und lassen sich nicht eins zu eins auf echte Shops oder Assistenten übertragen.
-- **Zeiten** hängen vom Rechner und bei Luna vom Netz ab. Wiederholungen sind schneller, weil Ollama den Anfang der Eingabe zwischenspeichert. Eine Reihe läuft deshalb auf einem einzigen Rechner.
+- **Zeiten** hängen vom Rechner und bei Luna vom Netz ab. Wiederholungen können schneller sein, weil Ollama den Anfang der Eingabe zwischenspeichert. Alle lokalen Reihen laufen deshalb auf einem Rechner.
+- **Technik und Inhalt getrennt lesen.** Ein Zeitlimit ist keine falsche Empfehlung. Die Tabelle „Ausgang der Läufe“ weist Gesamterfolg, Empfehlungsqualität und technische Zuverlässigkeit einzeln aus.
 - **Kostenloser Versand (T10)** wird vom Programm nicht geprüft. Betroffen ist nur dieser Auftrag, das Soll bleibt auch ohne die Prüfung gleich ([Grenzen](agent.md#grenzen)).
 
 ## Messreihen starten
@@ -326,9 +343,10 @@ Dann im Projektverzeichnis, Rechner am Netzteil:
 - **Unterbrechen:** Ctrl+C. Fertige Läufe sind gespeichert, der angefangene entfällt.
 - **Fortsetzen:** denselben Befehl noch einmal starten. Es laufen nur die fehlenden Läufe.
 - **Ausfall:** Ist Modell oder Shop nicht erreichbar, hält die Reihe an. Das Protokoll bleibt liegen, zählt aber nicht. Zeitlimit, abgeschnittene Antwort und ungültiges JSON zählen dagegen als technischer Fehler, weil sie am Modell liegen können.
+- **Zeitlimit:** Der Lauf zählt als durchgeführt und wird nicht wiederholt, sonst blieben nur die guten Läufe übrig. Danach lädt das Skript das Modell neu ([Zeitlimits](hardware.md#zeitlimits)).
 - **Vor jeder Reihe** prüft das Skript Modell, Kontextgröße und Katalog. Für V5 startet es die Website selbst mit demselben Katalog und vergleicht alle 42 Angebote mit dem MCP-Server.
-- **Nicht pullen, nichts am Code ändern und Ollama nicht aktualisieren**, bis alle Reihen fertig sind. Das Skript bemerkt es und hält an.
-- **Ein Rechner für alle Qwen-Reihen.** Sie werden miteinander verglichen, und andere Hardware kann auch bei gleichem Modell andere Antworten liefern. Das Skript erkennt einen Rechnerwechsel nicht, die Auswertung warnt nur bei einem anderen Betriebssystem. Luna darf auf einem anderen Rechner laufen, wenn Commit, Python und Bibliotheken gleich sind.
+- **Nichts an Code oder Skripten ändern und Ollama nicht aktualisieren**, bis alle Reihen fertig sind. Das Skript bemerkt es und hält an. Commits, die nur Ergebnisse oder Dokumentation enthalten, stören nicht.
+- **Ein Rechner für alle Qwen-Reihen.** Sie werden miteinander verglichen, und andere Hardware kann auch bei gleichem Modell andere Antworten liefern. Bei einem Rechnerwechsel hält das Skript an. Welcher Rechner es wird, entscheidet das Team vor dem ersten Lauf, am besten nach der [Kalibrierung](hardware.md#kalibrierung-und-rundenzahl). Luna darf auf einem anderen Rechner laufen, wenn Commit, Python und Bibliotheken gleich sind.
 - **Danach** den Ordner in `ergebnisse/` committen.
 
 **Luna, nur nach Freigabe im Team, kostenpflichtig.** Der Schlüssel wird verdeckt eingegeben und landet weder im Verlauf noch im Protokoll:
@@ -351,7 +369,7 @@ CATALOG_SOURCE=json CATALOG_PATH=tests/fixtures/demo_catalog.json LLM_BASE_URL=h
   .venv/bin/python agent.py --orders testsatz.json --repeat 3 --variant B --mode model+code --model qwen3.5:9b --runs-dir ergebnisse/qwen3.5-9b/v1-qwen
 ```
 
-Für die Messung selbst das Skript verwenden: `agent.py` setzt nicht fort und prüft den Stand nicht.
+Für die Messung selbst das Skript verwenden: `agent.py` setzt nicht fort, prüft den Stand nicht und trägt keine Reihe ins Protokoll ein. Solche Läufe weist das Skript später ab.
 
 ## Auswertung
 
@@ -363,6 +381,7 @@ Der Befehl wählt die Ordner samt Vergleichsläufen aus und gibt Markdown-Tabell
 
 | Reihe | Wichtigste Tabellen |
 |---|---|
+| alle | „Ausgang der Läufe“: Gesamterfolg, Empfehlungsqualität und technische Zuverlässigkeit |
 | V1 | „Modellwahl richtig“ je Modell und Auftragsart, Fehlerarten, Dauer, Token |
 | V2 | „richtig“ je Modus, „Prüfung durch das Programm“, Fehlerarten |
 | V3 | „Modellwahl richtig“ je Variante, Fehlerarten, Aufrufe, Token |

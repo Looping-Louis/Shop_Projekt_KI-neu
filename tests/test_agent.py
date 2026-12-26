@@ -32,7 +32,7 @@ from werkzeug.serving import make_server
 import agent
 import agent_policy as rules
 import agent_web as web
-from agent_llm import Llm, LlmError, LlmSettings
+from agent_llm import ABORTED, OUTAGE, TIMEOUT, TRUNCATED, Llm, LlmError, LlmSettings
 from app import app as shop_website
 from mcp_server import build_server
 from test_mcp_server import SYNTHETIC_CATALOG
@@ -80,6 +80,43 @@ class FakeLlm:
         if phase == "verstehen":
             return self.policy
         return self.decisions.pop(0)
+
+
+@contextlib.asynccontextmanager
+async def slow_model(answers: list):
+    """Echter HTTP-Server. Er spielt die Antworten der Reihe nach ab und schweigt, wenn keine mehr da ist.
+
+    Jede Antwort ist ein Text oder eine Liste von Tool-Aufrufen (Tool, Argumente).
+    """
+    waiting, tasks = list(answers), []
+
+    async def handle(reader, writer):
+        tasks.append(asyncio.current_task())
+        try:
+            head = (await reader.readuntil(b"\r\n\r\n")).decode().lower()
+            await reader.readexactly(int(re.search(r"content-length: (\d+)", head)[1]))
+            if not waiting:
+                await reader.read()  # bis der Agent auflegt
+                return
+            answer = waiting.pop(0)
+            message = {"role": "assistant", "content": answer if isinstance(answer, str) else "", "tool_calls": [
+                {"id": str(number), "type": "function", "function": {"name": name, "arguments": json.dumps(arguments)}}
+                for number, (name, arguments) in enumerate(answer)] if isinstance(answer, list) else None}
+            body = json.dumps({"id": "x", "object": "chat.completion", "created": 1, "model": "m", "choices": [
+                {"index": 0, "finish_reason": "stop", "message": message}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}}).encode()
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n"
+                         b"Content-Length: %d\r\n\r\n" % len(body) + body)
+            await writer.drain()
+        finally:
+            writer.close()
+
+    server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    try:
+        yield f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/v1", waiting
+    finally:
+        server.close()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 class PolicyTest(unittest.TestCase):
@@ -956,6 +993,78 @@ class ErrorTest(AgentTestCase):
         run = await agent.run_order("x", FakeLlm(self.policy), "http://127.0.0.1:9/mcp", variant="B")
         self.assertTrue(run["error"]["outage"])
 
+    async def test_timeout_in_every_phase_leaves_a_complete_protocol(self):
+        policy = json.dumps(raw_policy(product_name="Nuvora Slim 10"))
+        calls = [("search_products", {"query": "Nuvora Slim 10"}), ("get_offers", {"product_id": "PB-006"})]
+        wrong = json.dumps({"result": "recommendation", "offer_id": "PB-999-A1", "total_price_eur": 1.0,
+                            "delivery_days_max": 1, "explanation": "Falsch."})
+        for mode, answers, phases, tools, attempts in (
+            ("model+code", [], ["verstehen"], 0, []),
+            ("model+code", [policy], ["verstehen", "abrufen"], 0, []),
+            ("model+code", [policy, calls, "FERTIG"], ["verstehen", "abrufen", "abrufen", "entscheiden"], 2, []),
+            # Der zweite Versuch läuft ab. Die erste Wahl des Modells bleibt im Protokoll.
+            ("model+code", [policy, calls, "FERTIG", wrong], ["verstehen", "abrufen", "abrufen", "entscheiden", "entscheiden"],
+             2, ["PB-999-A1"]),
+            ("code", [policy, calls, "FERTIG"], ["verstehen", "abrufen", "abrufen", "begruenden"], None, []),
+        ):
+            with self.subTest(phases=phases):
+                async with slow_model(answers) as (url, _):
+                    llm = Llm(LlmSettings(url, "m", 0, 7, None, 0.5))
+                    run = await self.run_agent(llm, order="Nuvora Slim 10", mode=mode)
+                    await llm.aclose()
+                self.assertEqual((run["result"]["status"], run["result"]["offer"], run["answer"]), (agent.ERROR, None, None))
+                self.assertEqual((run["error"]["kind"], run["error"]["outage"]), (TIMEOUT, False))
+                self.assertEqual([call["phase"] for call in run["llm_calls"]], phases)
+                self.assertEqual(run["llm_calls"][-1]["finish_reason"], TIMEOUT)
+                self.assertGreaterEqual(run["llm_calls"][-1]["seconds"], 0.4)
+                self.assertIsNone(run["llm_calls"][-1]["completion_tokens"])
+                if tools is not None:
+                    self.assertEqual(len(run["tool_calls"]), tools)
+                self.assertEqual([item["decision"]["offer_id"] for item in run["attempts"] or []], attempts)
+                # Nur im Modus code steht das Angebot schon fest, bevor die Begründung entsteht.
+                decision = "PB-006-A1" if phases[-1] == "begruenden" else None
+                self.assertEqual(run["decision"], decision)
+                shown = "\n".join(agent.result_lines(run, "http://shop"))
+                self.assertIn(f"Die Entscheidung stand schon fest: {decision}" if decision else "keine Aussage", shown)
+                self.assertIn("m | MCP-Variante B", agent.footer(run))  # Token ohne Wert stören die Ausgabe nicht
+
+    async def test_next_order_is_not_affected_by_a_timeout(self):
+        async with slow_model([]) as (url, answers):
+            llm = Llm(LlmSettings(url, "m", 0, 7, None, 0.5))
+            first = await self.run_agent(llm, order="Nuvora Slim 10")
+            answers += [json.dumps(raw_policy(product_name="Nuvora Slim 10")), "FERTIG", "Das Angebot passt."]
+            second = await self.run_agent(llm, order="Nuvora Slim 10")
+            await llm.aclose()
+        self.assertEqual((first["error"]["kind"], second["error"]), (TIMEOUT, None))
+        self.assertEqual((second["result"]["status"], second["decision"]), (agent.RECOMMENDATION, "PB-006-A1"))
+        self.assertEqual([call["finish_reason"] for call in second["llm_calls"]], ["stop"] * 3)
+
+    async def test_timeout_while_connecting_is_an_outage(self):
+        error = openai.APITimeoutError(httpx2.Request("POST", "http://127.0.0.1:9/v1"))
+        error.__cause__ = httpx2.ConnectTimeout("zu langsam")
+        llm = Llm(LlmSettings("http://127.0.0.1:9/v1", "x", 0, None, None, 600))
+        self.assertEqual((llm._client.timeout.connect, llm._client.timeout.read), (10, 600))
+        with patch.object(llm._client.chat.completions, "create", AsyncMock(side_effect=error)):
+            run = await self.run_agent(llm)
+        await llm.aclose()
+        self.assertEqual((run["error"]["kind"], run["error"]["outage"]), (OUTAGE, True))
+        self.assertIn("nicht erreichbar", run["error"]["message"])
+
+    async def test_time_limit_for_a_whole_run_keeps_a_partial_protocol(self):
+        async with slow_model([json.dumps(raw_policy(product_name="Nuvora Slim 10"))]) as (url, _):
+            llm = Llm(LlmSettings(url, "m", 0, 7, None, 60))
+            run = await self.run_agent(llm, order="Nuvora Slim 10", max_seconds=1)
+            await llm.aclose()
+        self.assertEqual((run["result"]["status"], run["error"]["kind"]), (agent.ERROR, ABORTED))
+        self.assertEqual([call["finish_reason"] for call in run["llm_calls"]], ["stop", ABORTED])
+        self.assertEqual(run["policy"]["product_name"], "Nuvora Slim 10")
+        self.assertLess(run["seconds"], 5)
+
+    async def test_hanging_shop_does_not_block_forever(self):
+        with patch.object(agent, "SHOP_TIMEOUT", 0.000001):
+            run = await agent.run_order("x", FakeLlm(self.policy), agent.server_target("B", None), variant="B")
+        self.assertEqual((run["result"]["status"], run["error"]["kind"]), (agent.ERROR, OUTAGE))
+
     async def test_cut_off_answer_is_a_technical_error(self):
         # Lauf 2, T02: qwen3.5:9b schrieb beim Abrufen endlos weiter, bis das Zeitlimit von 1800 s ablief.
         llm = Llm(LlmSettings("http://127.0.0.1:9/v1", "x", 0, None, None, 2, max_tokens=50))
@@ -967,7 +1076,7 @@ class ErrorTest(AgentTestCase):
         await llm.aclose()
         self.assertEqual(create.call_args.kwargs["max_tokens"], 50)
         self.assertEqual(run["result"]["status"], agent.ERROR)
-        self.assertEqual(run["error"]["stage"], "sprachmodell (verstehen)")
+        self.assertEqual((run["error"]["stage"], run["error"]["kind"]), ("sprachmodell (verstehen)", TRUNCATED))
         self.assertIn("Obergrenze von 50 Token", run["error"]["message"])
         self.assertEqual(run["llm_calls"][-1]["finish_reason"], "length")
 

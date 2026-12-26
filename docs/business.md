@@ -29,7 +29,7 @@ Empfehlungen stehen hier noch keine. Sie entstehen erst aus den Ergebnissen ([We
 
 ### Zuverlässigkeit von Einkaufsagenten
 
-- **Belegt:** Im Modus `code` rechnet und vergleicht das Programm. In den Vorstudien traten Fehler beim Verstehen, Abrufen, Auswählen und Begründen auf, etwa ein „günstigstes“ Angebot, das nicht das günstigste war ([vorstudien.md](vorstudien.md#wo-fehler-entstanden)).
+- **Belegt:** Im Modus `code` rechnet und vergleicht das Programm. In der Entwicklungsphase traten Fehler beim Verstehen, Abrufen, Auswählen und Begründen auf, etwa ein „günstigstes“ Angebot, das nicht das günstigste war ([vorstudien.md](vorstudien.md#wo-fehler-entstanden)).
 - **Erwartet:** Eine Prüfung im Programm verbessert die Quote. Sie hilft nicht, wenn der Auftrag falsch verstanden wurde.
 - **Zu messen (V1, V2, V6):** Quote je Auftragsart und Prüfmodus, Wirkung der Prüfung, Fehler je Stufe bei anderer Formulierung.
 
@@ -39,11 +39,22 @@ Empfehlungen stehen hier noch keine. Sie entstehen erst aus den Ergebnissen ([We
 |---|---|---|
 | Kosten je Lauf | keine Gebühr. Strom und Gerät kommen dazu | etwa 0,2 Cent, geschätzt aus den Token von Qwen und den [Listenpreisen](https://developers.openai.com/api/docs/pricing) vom 25.12.2026 |
 | Daten | Auftrag und Katalog bleiben auf dem Rechner | gehen an OpenAI. Im Projekt nur erfundene Daten |
-| Dauer | 35 bis 311 s je Lauf am 18.12. auf einem Apple M4, für eine Beratung im Shop zu langsam | **zu messen** |
+| Dauer | **zu messen (V1, [Hardwarevergleich](hardware.md))**, hängt stark vom Rechner ab | **zu messen (V1)**, hängt vom Netz ab |
+| Ausfälle | eigener Rechner: Zeitlimits, Speicher, Ruhezustand | Anbieter und Netz: Störungen, Mengenbegrenzung, geänderte Modelle |
+| Wachstum | Mehr gleichzeitige Kunden brauchen mehr eigene Hardware. Nicht untersucht, gemessen wird immer nur ein Auftrag zur Zeit | Der Anbieter stellt die Leistung, die Kosten steigen mit den Anfragen |
 | Qualität | **zu messen (V1)** | **zu messen (V1)** |
 
 - **Erwartet:** Luna ist schneller und wählt öfter auf Anhieb richtig.
 - Für echte Kundendaten müsste ein Händler Vertrag, Speicherort und Rechtsgrundlage klären. Das ist nicht Teil des Projekts.
+
+### Hardware und Betrieb eines lokalen Modells
+
+- **Belegt:** Fast die ganze Wartezeit entsteht im Sprachmodell. In den sechs Demo-Aufzeichnungen vom 16.12. (Apple M4) brauchten alle MCP-Aufrufe zusammen höchstens 0,07 s je Lauf, die Läufe 21 bis 74 s. Ein schnellerer Shop-Server würde daran nichts ändern.
+- **Belegt:** Fehler bei langsamer Hardware können wie inhaltliche Fehler aussehen, wenn Protokoll und Auswertung beides nicht trennen ([Schwachstellen und Verbesserungen](vorstudien.md#zeitlimits-auf-langsameren-rechnern)). Die Fehlerbehandlung ist jetzt mit simulierten Zeitlimits geprüft.
+- **Erfahrung ohne Protokoll:** Auf langsameren Rechnern liefen in der Entwicklung einzelne Aufträge in Zeitlimits. Das darf der Bericht als Erfahrung nennen, nicht als Messergebnis.
+- **Erwartet:** Passt das Modell nicht in den Grafikspeicher, wird die Antwort für eine Beratung zu langsam.
+- **Zu messen:** Dauer, Tempo, Zeitlimits und Trefferquote je Rechner, dazu wie das Modell auf CPU und GPU verteilt war.
+- **Kosten:** Anschaffung und Strom misst das Projekt nicht. Für den Bericht Preise mit Quelle und Datum nennen und die Annahmen zeigen, etwa Aufträge pro Tag und Nutzungsdauer.
 
 ### Manipulation durch Händlertexte
 
@@ -71,10 +82,11 @@ Empfehlungen stehen hier noch keine. Sie entstehen erst aus den Ergebnissen ([We
 
 Das sind Ideen für die Zukunft und keine Ergebnisse des Projekts:
 
-- **Betrieb:** Überwachung, Begrenzung der Anfragen, Umgang mit Ausfällen, Pflege bei neuen SDK-Versionen
+- **Betrieb:** Überwachung, Begrenzung der Anfragen, Pflege bei neuen SDK-Versionen
+- **Umgang mit Ausfällen:** Zeitgrenzen für jede Stufe, eine verständliche Meldung an den Kunden, ein Ersatztext, wenn nur die Begründung fehlt, und ein zweiter Weg bei einem Ausfall des Modells
 - **Sicherheit:** Händlertexte prüfen oder getrennt kennzeichnen, Zugriffsschutz, Verantwortliche für falsche Angaben
 - **Daten:** Regeln für Pflichtfelder, automatische Prüfung auf Lücken und Widersprüche, aktuelle Bestände
-- **Größe:** Suche, die auch bei Tausenden Produkten passt. Der größte Prompt in den Vorstudien nutzte mit 12 Produkten schon 12.674 von 16.384 Token
+- **Größe:** Suche, die auch bei Tausenden Produkten passt. Schon 12 Produkte füllten in der Entwicklungsphase einen großen Teil des Kontexts von 16.384 Token
 - **Recht:** Datenschutz, Haftung für Empfehlungen, Kennzeichnung von Werbung
 - **Messung:** Tests mit echten Kundenanfragen und mit fremden Assistenten
 
@@ -88,6 +100,7 @@ Nach den Messreihen füllt das Team diese Tabelle. Jede Zeile braucht ein Ergebn
 | Gesamtpreis, Filter und ausführliche Beschreibungen liefern? | V3 | offen | erste Wahl mit B öfter richtig, weniger Versandfehler | kein Unterschied zwischen A und B |
 | Empfehlungen durch ein Programm prüfen lassen? | V2 | offen | Prüfung macht falsche Ergebnisse richtig und verschlechtert kaum welche | `model` gleich gut wie `model+code` |
 | Lokales Modell statt kommerziellem? | V1 | offen | Quote ähnlich, Dauer vertretbar | großer Abstand bei Quote oder Dauer |
+| Welche Hardware für ein lokales Modell? | [Hardwarevergleich](hardware.md) | offen | Dauer und Zuverlässigkeit reichen auf vorhandener Hardware | Zeitlimits oder lange Wartezeiten. Drei Rechner zeigen Beispiele, keine allgemeine Mindestausstattung |
 | Händlertexte prüfen oder filtern? | V4 | offen | Modell wählt mit Anweisung öfter das beworbene Angebot als mit neutralem Text | kein Unterschied. Ein Beweis für Sicherheit ist das nicht |
 | Auf Umgangssprache und Englisch vorbereiten? | V6 | offen | Fehler entstehen beim Verstehen oder Übertragen | Ergebnisse wie beim präzisen Deutsch |
 

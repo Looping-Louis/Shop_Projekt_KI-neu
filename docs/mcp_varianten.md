@@ -49,7 +49,7 @@ Seit dem 16.12.2026 hat B auch einen Bewertungsfilter `min_seller_rating`. Er is
  "offers_total": 4, "offers_returned": 1, "offers": [{"offer_id": "PB-012-A3", ...}]}
 ```
 
-In A bekommt der Agent alle vier Angebote ohne Gesamtpreis und muss die Bewertung selbst prüfen. Im Modus `code` lädt das Programm bei einer gefilterten Antwort die vollständige Liste nach, damit es die ausgeschlossenen Angebote mit Grund nennen kann. Ob ein Modell den Filter nutzt, entscheidet das Modell. Qwen nutzte ihn am 16.12. in B bei allen Läufen dieses Falls ([vorstudien.md](vorstudien.md#weitere-prüfungen)).
+In A bekommt der Agent alle vier Angebote ohne Gesamtpreis und muss die Bewertung selbst prüfen. Im Modus `code` lädt das Programm bei einer gefilterten Antwort die vollständige Liste nach, damit es die ausgeschlossenen Angebote mit Grund nennen kann. Ob ein Modell den Filter nutzt, entscheidet das Modell. In der [Aufzeichnung vom 16.12.](../demo/aufzeichnungen/bewertung_B.json) nutzt Qwen ihn.
 
 Die Hypothesen H1 bis H4 und die Variante A sind unverändert. Läufe vor dem 16.12. kannten den Bewertungsfilter nicht. Sie gehören nicht in dieselbe Auswertung wie neuere Läufe mit Variante B.
 

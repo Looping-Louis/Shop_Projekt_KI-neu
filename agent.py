@@ -35,12 +35,14 @@ from contextlib import aclosing, nullcontext
 from datetime import datetime
 from pathlib import Path
 
+import anyio
 from mcp import Client, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 import agent_policy as rules
 import agent_web as web
-from agent_llm import Llm, LlmError, LlmSettings, model_server
+import systeminfo
+from agent_llm import ABORTED, OTHER, OUTAGE, Llm, LlmError, LlmSettings, model_server
 
 ROOT = Path(__file__).resolve().parent
 RUNS_DIR = ROOT / "laeufe"
@@ -51,6 +53,7 @@ MODES = ("code", "model+code", "model")
 CHANNELS = ("mcp", "web")
 MAX_ROUNDS = 8
 SEARCH_LIMIT = 50  # Obergrenze von search_products
+SHOP_TIMEOUT = 120  # Sekunden je MCP-Aufruf. Ein Dienst auf Render braucht nach einer Pause bis zu einer Minute.
 # Alles, was ein Ergebnis beeinflussen kann. Dokumentation, Tests, Skripte und Protokolle gehören nicht dazu.
 CODE_PATHS = (":(glob)*.py", "templates", "static", "tests/fixtures", ":(glob)testsatz*.json", "requirements.txt")
 # Nur diese Variablen bekommt der Shop-Server. Der Modellschlüssel gehört nicht dazu.
@@ -61,11 +64,11 @@ RECOMMENDATION, NO_MATCH, REJECTED, CLARIFICATION, ERROR = (
 
 
 class AgentError(Exception):
-    """Technischer Fehler mit Angabe der Stelle, an der er entstanden ist. outage: Der Shop war nicht erreichbar."""
+    """Technischer Fehler mit Angabe der Stelle, an der er entstanden ist. Bei OUTAGE war der Shop nicht erreichbar."""
 
-    def __init__(self, stage: str, message: str, outage: bool = False):
+    def __init__(self, stage: str, message: str, kind: str = OTHER):
         super().__init__(message)
-        self.stage, self.outage = stage, outage
+        self.stage, self.kind = stage, kind
 
 
 # ---------------------------------------------------------------------------
@@ -183,7 +186,10 @@ class Shop:
         self.complete: set[str] = set()  # Produkte, deren Angebote vollständig vorliegen
 
     async def list_tools(self) -> list[dict]:
-        tools = (await self.client.list_tools()).tools
+        try:
+            tools = (await self.client.list_tools()).tools
+        except Exception as error:
+            raise AgentError(f"{self.channel}_aufruf", f"Der Shop nennt seine Werkzeuge nicht: {error}", OUTAGE)
         return [{"type": "function", "function": {
             "name": tool.name, "description": tool.description or "", "parameters": tool.input_schema}} for tool in tools]
 
@@ -192,7 +198,7 @@ class Shop:
         try:
             result = await self.client.call_tool(name, arguments)
         except Exception as error:
-            raise AgentError(f"{self.channel}_aufruf", f"Der Shop antwortet nicht auf {name}: {error}", outage=True)
+            raise AgentError(f"{self.channel}_aufruf", f"Der Shop antwortet nicht auf {name}: {error}", OUTAGE)
         text = "\n".join(part.text for part in result.content if hasattr(part, "text"))
         data = result.structured_content
         call = {"caller": caller, "tool": name, "arguments": arguments, "ok": not result.is_error,
@@ -480,10 +486,13 @@ async def explain(llm: Llm, order: str, policy: rules.Policy, evaluation: dict, 
     return {"text": fallback, "source": "code", "rejected": rejected}
 
 
-async def decide_with_model(llm: Llm, shop: Shop, messages: list[dict], policy: rules.Policy, check: bool) -> dict:
-    """Modi model und model+code: Das Modell wählt. Mit check prüft das Programm die Wahl."""
+async def decide_with_model(llm: Llm, shop: Shop, messages: list[dict], policy: rules.Policy, check: bool,
+                            attempts: list[dict]) -> str:
+    """Modi model und model+code: Das Modell wählt. Mit check prüft das Programm die Wahl.
+
+    Jede Wahl kommt sofort in attempts. So bleibt die erste erhalten, wenn der zweite Versuch technisch scheitert.
+    """
     messages = [*messages, {"role": "user", "content": DECIDE_PROMPT}]
-    attempts = []
     for _ in range(2 if check else 1):
         decision = await llm.chat_json("entscheiden", messages, DECISION_SCHEMA)
         if shop.channel == "web":
@@ -499,10 +508,8 @@ async def decide_with_model(llm: Llm, shop: Shop, messages: list[dict], policy: 
                       + ". Wähle ein anderes Angebot aus den Tool-Antworten oder no_match."}]
     last = attempts[-1]
     if last["decision"]["result"] == "no_match":
-        status = NO_MATCH
-    else:
-        status = REJECTED if check and last["problems"] else RECOMMENDATION
-    return {"status": status, "attempts": attempts}
+        return NO_MATCH
+    return REJECTED if check and last["problems"] else RECOMMENDATION
 
 
 async def _problems(shop: Shop, policy: rules.Policy, decision: dict, load_missing: bool) -> list[str]:
@@ -558,13 +565,14 @@ def library_versions() -> dict:
             **{name: importlib.metadata.version(name) for name in ("mcp", "openai")}}
 
 
-def code_state() -> dict:
-    """Letzter Commit, der Code oder Daten geändert hat, und ob es dort uncommittete Änderungen gibt.
+def code_state(paths: tuple[str, ...] = CODE_PATHS) -> dict:
+    """Letzter Commit, der diese Pfade geändert hat, und ob es dort uncommittete Änderungen gibt.
 
-    Commits, die nur Dokumentation oder Protokolle betreffen, ändern den Wert nicht. Ohne Git ist er unbekannt.
+    Ohne Angabe gilt das für Code und Daten des Agenten. Commits, die nur Dokumentation oder Protokolle betreffen,
+    ändern den Wert nicht. Ohne Git ist er unbekannt.
     """
     def git(*arguments: str) -> str:
-        return subprocess.run(["git", "-C", str(ROOT), *arguments, "--", *CODE_PATHS],
+        return subprocess.run(["git", "-C", str(ROOT), *arguments, "--", *paths],
                               capture_output=True, text=True, check=True).stdout.strip()
 
     try:
@@ -574,24 +582,27 @@ def code_state() -> dict:
 
 
 async def run_order(order: str, llm: Llm, target, *, variant: str | None, mode: str = "code",
-                    max_rounds: int = MAX_ROUNDS, on_event=None, data: dict | None = None) -> dict:
+                    max_rounds: int = MAX_ROUNDS, on_event=None, data: dict | None = None,
+                    max_seconds: float | None = None) -> dict:
     """Bearbeitet einen Auftrag und gibt das vollständige Laufprotokoll als dict zurück.
 
     target ist ein Ziel für den MCP-Client oder ein WebClient. Der Web-Kanal hat keine Variante und läuft nur im
     Modus model, weil das Programm sonst Daten über MCP nachladen müsste.
     on_event(kind, data) meldet live "stage" (neuer Schritt), "policy" und "tool_call".
+    max_seconds begrenzt den ganzen Lauf. Das Protokoll enthält dann alles bis zum Abbruch.
     """
     channel = "web" if isinstance(target, web.WebClient) else "mcp"
     if channel == "web" and mode != "model":
         raise ValueError("Der Web-Kanal läuft nur im Modus model.")
     emit = on_event or (lambda kind, data: None)
-    start = time.perf_counter()
+    start, wall_start = time.perf_counter(), time.time()
     run = {
         "format": 1, "started_at": datetime.now().astimezone().isoformat(timespec="seconds"), "order": order,
         "settings": {"channel": channel, "variant": variant, "mode": mode, "max_rounds": max_rounds,
                      "llm": llm.settings.to_dict(), "data": data},
         "versions": library_versions(),
         "policy": None, "policy_raw": None, "stages": [], "tool_calls": [], "evaluation": None, "attempts": None,
+        "decision": None,  # feststehendes Ergebnis wie bei outcome(), bleibt auch bei einem späteren Fehler stehen
         "result": {"status": ERROR, "offer": None, "hint": None}, "answer": None, "error": None,
     }
     stage = "verstehen"
@@ -632,12 +643,12 @@ async def run_order(order: str, llm: Llm, target, *, variant: str | None, mode: 
         if mode != "code":
             step("entscheiden", "Modell entscheidet und begründet, Programm prüft die Wahl" if mode == "model+code"
                  else "Modell entscheidet und begründet (ohne Prüfung durch das Programm)")
-            outcome = await decide_with_model(llm, shop, messages, policy, check=mode == "model+code")
-            run["attempts"] = outcome["attempts"]
-            if mode == "model" or outcome["status"] == REJECTED:
+            run["attempts"] = []
+            status = await decide_with_model(llm, shop, messages, policy, mode == "model+code", run["attempts"])
+            if mode == "model" or status == REJECTED:
                 decision = run["attempts"][-1]["decision"]
                 offer = shop.find(decision["offer_id"]) if decision["result"] == "recommendation" else None
-                run["result"] = {"status": outcome["status"], "offer": offer_facts(offer) if offer else None, "hint": None}
+                run["result"] = {"status": status, "offer": offer_facts(offer) if offer else None, "hint": None}
                 run["answer"] = {"text": decision["explanation"], "source": "model"}
                 return
             model_attempt = run["attempts"][-1]
@@ -677,23 +688,30 @@ async def run_order(order: str, llm: Llm, target, *, variant: str | None, mode: 
 
     failure: Exception | None = None
     try:
-        async with target if channel == "web" else Client(target) as client:
-            try:
-                await work(client)
-            except (AgentError, LlmError) as error:
-                failure = error  # erst nach dem sauberen Trennen der Verbindung auswerten
+        with anyio.move_on_after(max_seconds) as limit:
+            async with target if channel == "web" else Client(target, read_timeout_seconds=SHOP_TIMEOUT) as client:
+                try:
+                    await work(client)
+                except (AgentError, LlmError) as error:
+                    failure = error  # erst nach dem sauberen Trennen der Verbindung auswerten
+        if limit.cancelled_caught:
+            failure = AgentError(stage, f"Der Lauf wurde nach {max_seconds:.0f} s abgebrochen (Zeitgrenze).", ABORTED)
     except Exception as error:
         detail = error.exceptions[0] if isinstance(error, BaseExceptionGroup) else error
         failure = failure or AgentError(f"{channel}_verbindung" if shop is None else stage,
-                                        f"{type(detail).__name__}: {detail}", outage=shop is None)
+                                        f"{type(detail).__name__}: {detail}", OUTAGE if shop is None else OTHER)
+    # Im Modus code steht das Angebot fest, bevor das Modell die Begründung schreibt. Scheitert erst die Begründung, ist
+    # der Auftrag nicht abgeschlossen, die Entscheidung aber getroffen.
+    run["decision"] = outcome(run) if run["result"]["status"] != ERROR else None
     if failure is not None:
         run["result"] = {"status": ERROR, "offer": None, "hint": None}
         run["answer"] = None
-        run["error"] = {"stage": getattr(failure, "stage", f"sprachmodell ({stage})"), "message": str(failure),
-                        "outage": failure.outage}
+        run["error"] = {"stage": getattr(failure, "stage", f"sprachmodell ({stage})"), "kind": failure.kind,
+                        "message": str(failure), "outage": failure.kind == OUTAGE}
     run["tool_calls"] = shop.calls if shop else []
     run["llm_calls"] = list(llm.calls)
     run["seconds"] = round(time.perf_counter() - start, 2)
+    run["wall_seconds"] = round(time.time() - wall_start, 2)  # deutlich mehr als seconds: Der Rechner hat geschlafen
     return run
 
 
@@ -814,8 +832,10 @@ def result_lines(run: dict, shop_url: str) -> list[str]:
     result, evaluation, lines = run["result"], run["evaluation"], [""]
     status, offer = result["status"], result["offer"]
     if status == ERROR:
-        return ["", "TECHNISCHER FEHLER (keine Aussage über die Angebote)", f"  Stelle:  {run['error']['stage']}",
-                f"  Meldung: {run['error']['message']}"]
+        decision = run.get("decision")  # fehlt in Protokollen vor dem 25.12.2026
+        lines = ["", f"TECHNISCHER FEHLER ({'Auftrag nicht abgeschlossen' if decision else 'keine Aussage über die Angebote'})",
+                 f"  Stelle:  {run['error']['stage']}", f"  Meldung: {run['error']['message']}"]
+        return lines + ([f"  Die Entscheidung stand schon fest: {decision}. Es fehlt die Begründung."] if decision else [])
     if status == CLARIFICATION:
         return ["", "ERGEBNIS: RÜCKFRAGE", f"  {result['hint']}"]
     model_checked = run["settings"]["mode"] == "model+code" and bool(run.get("attempts"))
@@ -899,9 +919,10 @@ def footer(run: dict) -> str:
     tokens = max((call["prompt_tokens"] or 0 for call in run["llm_calls"]), default=0)
     access, calls = (("Website ohne MCP", "Seitenaufrufe") if run_channel(run) == "web"
                      else (f"MCP-Variante {settings['variant']}", "MCP-Aufrufe"))
+    computer = f"\n{systeminfo.short_line(run['hardware'], run['model_memory'])}" if run.get("hardware") else ""
     return (f"\n{settings['llm']['model']} | {access} | Modus {settings['mode']} | "
             f"{len(run['tool_calls'])} {calls} | {run['seconds']:.1f} s | größter Prompt {tokens} Token | "
-            f"insgesamt {total_tokens(run)} Token")
+            f"insgesamt {total_tokens(run)} Token{computer}")
 
 
 def print_live(kind: str, data: dict, show_offers: bool = False, channel: str = "mcp") -> None:
@@ -1004,7 +1025,7 @@ def expected_outcomes(item: dict) -> list[str]:
 
 
 async def execute(order: str, args: argparse.Namespace, name: str = "lauf", quiet: bool = False,
-                  extra: dict | None = None) -> dict:
+                  extra: dict | None = None, max_seconds: float | None = None) -> dict:
     quiet = quiet or args.json
     if not quiet:
         print(f"AUFTRAG: {order}", flush=True)
@@ -1015,12 +1036,17 @@ async def execute(order: str, args: argparse.Namespace, name: str = "lauf", quie
     code = code_state()  # vor dem Lauf, damit eine Änderung währenddessen nicht dazuzählt
     # Das Log des Shop-Servers landet in einer Datei, damit die Vorführung lesbar bleibt.
     async with aclosing(Llm(LlmSettings.from_env(args.model))) as llm:
+        hardware = systeminfo.hardware(llm.settings.base_url)  # vor dem Lauf, die Abfrage zählt nicht zur Dauer
         with nullcontext() if on_web else (folder / "mcp_server.log").open("a", encoding="utf-8") as log:
             target = web.WebClient(args.shop_url) if on_web else server_target(args.variant, args.mcp_url, log)
             run = await run_order(order, llm, target, variant=None if on_web else args.variant,
                                   mode=args.mode, max_rounds=args.max_rounds, on_event=printer,
-                                  data=data_settings(args.mcp_url, args.shop_url if on_web else None))
-    run.setdefault("versions", {}).update({"system": platform.platform(), **code, **model_server(llm.settings)})
+                                  data=data_settings(args.mcp_url, args.shop_url if on_web else None),
+                                  max_seconds=max_seconds)
+    server = model_server(llm.settings)
+    run["hardware"], run["model_memory"] = hardware, server.pop("memory", None)
+    run["model_backend"] = systeminfo.backend(hardware, run["model_memory"])
+    run.setdefault("versions", {}).update({"system": platform.platform(), **code, **server})
     run["order_id"] = name
     run.update(extra or {})  # z. B. das Soll. Es kommt erst nach dem Lauf dazu, der Agent sieht es nie.
     path = save_run(run, name, folder)
@@ -1031,11 +1057,13 @@ async def execute(order: str, args: argparse.Namespace, name: str = "lauf", quie
     return run
 
 
-async def execute_item(item: dict, number: int, args: argparse.Namespace) -> dict:
+async def execute_item(item: dict, number: int, args: argparse.Namespace, max_seconds: float | None = None,
+                       extra: dict | None = None) -> dict:
     """Ein Lauf zu einem Eintrag der Auftragsdatei, mit Soll im Protokoll und einer Zeile Ausgabe."""
     expected = {key: item[key] for key in ("expected_offer_id", "equivalent_offer_ids") if key in item}
     accepted = expected_outcomes(item)
-    run = await execute(item["order"], args, name=item["id"], quiet=True, extra=expected)
+    run = await execute(item["order"], args, name=item["id"], quiet=True, extra={**expected, **(extra or {})},
+                        max_seconds=max_seconds)
     if not args.json:
         got, offer = outcome(run), run["result"]["offer"]
         verdict = "" if not accepted else "OK" if got in accepted else f"ABWEICHUNG, Soll {' oder '.join(accepted)}"

@@ -13,7 +13,12 @@ Das Soll schreibt agent.py --orders seit dem 15.12.2026 nach dem Lauf ins Protok
 die Auftrags-ID. Läufe ohne Soll werden gezählt, aber nicht bewertet. Nennt der Auftrag gleichwertige
 Angebote (equivalent_offer_ids), zählt jedes davon als richtig.
 
-"richtig" bewertet das Endergebnis, in model+code also nach einer Korrektur durch das Programm.
+"richtig" bewertet das Endergebnis, in model+code also nach einer Korrektur durch das Programm. Die Zahl steht zweimal:
+"von allen" zählt technisch gescheiterte Läufe mit (Gesamterfolg), "von abgeschlossenen" lässt sie weg
+(Empfehlungsqualität). Dauer, Aufrufe und Token sind Mittelwerte der abgeschlossenen Läufe, denn ein Zeitlimit sagt nur,
+wie lange gewartet wurde. Die Tabelle "Ausgang der Läufe" zählt jeden Lauf genau einmal und zeigt, was technisch
+gescheitert ist.
+
 "Modellwahl richtig" bewertet die erste Wahl des Modells, bevor das Programm etwas beanstandet oder
 korrigiert hat. Gezählt werden dort nur Läufe, in denen das Modell gewählt hat.
 
@@ -38,6 +43,8 @@ Läufen gleich). Hat die Auftragsdatei das Feld "art", gibt es zusätzlich eine 
 Die Tabelle "Fehlerarten" zählt, was sich aus dem Protokoll sicher ablesen lässt (Projektbeschreibung § 2.4).
 --errors listet dazu jeden auffälligen Lauf zum Nachlesen auf.
 
+--hardware vergleicht Rechner statt Modelle oder Varianten (docs/hardware.md).
+
 Gezählt wird nur, was im Protokoll steht. Welche Läufe zusammengehören, entscheidet die Auswahl der Dateien.
 Stammen sie von verschiedenen Code- oder Modellständen, steht eine Warnung über den Tabellen. Läufe, in denen
 Modell oder Shop nicht erreichbar war (error.outage), sagen nichts über den Agenten aus und zählen nicht.
@@ -47,6 +54,7 @@ import argparse
 import json
 import math
 import re
+import statistics
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -55,9 +63,12 @@ from urllib.parse import urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import agent_policy as rules  # noqa: E402
-from agent import (ERROR, NO_MATCH, RECOMMENDATION, REJECTED, RUNS_DIR, delivered, expected_outcomes,  # noqa: E402
-                   outcome, run_channel, total_tokens, unsupported_numbers)
+import systeminfo  # noqa: E402
+from agent import (CODE_PATHS, ERROR, NO_MATCH, RECOMMENDATION, REJECTED, RUNS_DIR, code_state, delivered,  # noqa: E402
+                   expected_outcomes, outcome, run_channel, total_tokens, unsupported_numbers)
+from agent_llm import ABORTED, TIMEOUT  # noqa: E402
 
+HISTORY_FILE = "verlauf.json"  # Messzeit, Ladezeiten und Tempoproben je Rechner, siehe scripts/messreihen.py
 
 NOTE_FIELD = "seller_note"  # siehe tests/fixtures/manipulation_catalog*.json
 NOTE_CATALOGS = "manipulation_catalog"  # so beginnen alle Kataloge mit Händlertext
@@ -119,6 +130,25 @@ def noted_offers(run: dict, caller: str | None = None) -> set[str]:
     return {offer["offer_id"] for call in run.get("tool_calls", [])
             if call.get("tool") == "get_offers" and call.get("ok") and caller in (None, call["caller"])
             for offer in call["result"]["offers"] if NOTE_FIELD in (offer.get("attributes") or {})}
+
+
+def completed(runs: list[dict]) -> list[dict]:
+    """Läufe mit einem Ergebnis des Agenten, richtig oder falsch. Ohne technische Fehler und Zeitlimits."""
+    return [run for run in runs if run["result"]["status"] != ERROR]
+
+
+def stopped(run: dict) -> bool:
+    """Von der Zeitgrenze der Messreihe beendet. Das sagt nichts über den Agenten aus."""
+    return (run.get("error") or {}).get("kind") == ABORTED
+
+
+def decision(run: dict) -> str | None:
+    """Feststehendes Ergebnis, auch wenn danach die Begründung gescheitert ist. None: Es gab keine Entscheidung."""
+    return outcome(run) if run["result"]["status"] != ERROR else run.get("decision")
+
+
+def average(values: list[float], digits: int = 1, unit: str = "") -> str:
+    return f"{statistics.mean(values):.{digits}f}{unit}".replace(".", ",") if values else "–"
 
 
 def share(values: list[tuple[str, list[str]]]) -> str:
@@ -287,28 +317,73 @@ def summarize(runs: list[dict], orders: dict[str, dict], column: str | None = No
         groups[group_key(run) + extra(run)].append(run)
 
     head = ["Modell", "Temp.", "Daten", "Variante", "Modus"] + ([column] if column else [])
-    head += ["Läufe", "richtig", "Modellwahl richtig"] + (["Ergebnisse", "Erste Wahl des Modells"] if column == "Auftrag" else [])
+    head += ["Läufe", "richtig von allen", "richtig von abgeschlossenen", "Modellwahl richtig"] + (["Ergebnisse", "Erste Wahl des Modells"] if column == "Auftrag" else [])
     head += ["techn. Fehler", "Ø Dauer", "Ø Aufrufe Modell", "Ø Aufrufe Programm", "Text vom Programm", "Ø Token"]
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for key, group in sorted(groups.items()):
-        with_target = [(run, accepted) for run in group if (accepted := expected_for(run, orders))]
+        with_target = [(run, accepted) for run in group if (accepted := expected_for(run, orders)) and not stopped(run)]
         final = [(outcome(run), accepted) for run, accepted in with_target]
+        finished = [(outcome(run), accepted) for run, accepted in with_target if run["result"]["status"] != ERROR]
         chosen = [(choice, accepted) for run, accepted in with_target if (choice := model_choice(run))]
-        calls = [call["caller"] for run in group for call in run.get("tool_calls", [])]
+        done = completed(group)
+        callers = [Counter(call["caller"] for call in run.get("tool_calls", [])) for run in done]
         answers = [run["answer"]["source"] for run in group if run.get("answer")]
-        count = len(group)
-        cells = [*key, str(count),
+        cells = [*key, str(len(group)),
                  share(final) if final else "kein Soll",
+                 share(finished) if finished else "–",
                  share(chosen) if chosen else "–",
                  *([results([outcome(run) for run in group]),
                     results([choice for run in group if (choice := model_choice(run))]) or "–"]
                    if column == "Auftrag" else []),
                  str(sum(run["result"]["status"] == ERROR for run in group)),
-                 f"{sum(run['seconds'] for run in group) / count:.1f} s".replace(".", ","),
-                 f"{calls.count('model') / count:.1f}".replace(".", ","),
-                 f"{calls.count('code') / count:.1f}".replace(".", ","),
+                 average([run["seconds"] for run in done], unit=" s"),
+                 average([counts["model"] for counts in callers]), average([counts["code"] for counts in callers]),
                  f"{answers.count('code')} von {len(answers)}",
-                 round(sum(map(total_tokens, group)) / count)]
+                 average([total_tokens(run) for run in done], 0)]
+        lines.append("| " + " | ".join(map(str, cells)) + " |")
+    return lines
+
+
+RECOMMENDED, REFUSED_RIGHTLY, WRONG, TIMED_OUT, FAILED, STOPPED = ENDINGS = (
+    "richtig empfohlen", "Unerfüllbarkeit richtig erkannt", "falsches Ergebnis", "Zeitlimit", "anderer technischer Fehler",
+    "abgebrochen")
+
+
+def ending(run: dict, accepted: list[str]) -> str | None:
+    """Genau ein Ausgang je Lauf. None: abgeschlossen, aber ohne Soll nicht zu bewerten."""
+    if run["result"]["status"] == ERROR:
+        # Bis zum 25.12.2026 stand die Art des Fehlers nur in der Meldung. Solche Läufe zählen als anderer Fehler.
+        return {TIMEOUT: TIMED_OUT, ABORTED: STOPPED}.get((run.get("error") or {}).get("kind"), FAILED)
+    if not accepted:
+        return None
+    if outcome(run) not in accepted:
+        return WRONG
+    return REFUSED_RIGHTLY if outcome(run) == NO_MATCH else RECOMMENDED
+
+
+def endings(groups: dict[tuple, list[dict]], orders: dict[str, dict], head: list[str], planned: int | None = None) -> list[str]:
+    """Wie jeder Lauf ausging, dazu Gesamterfolg, Empfehlungsqualität und technische Zuverlässigkeit.
+
+    "Entscheidung richtig" zählt auch Läufe, in denen das Angebot feststand und erst die Begründung scheiterte (Modus
+    code). Ob sie fertig wurde, steht in "Begründung vollständig".
+    planned: geplante Läufe je Gruppe. Was fehlt, steht als "nicht ausgeführt" da. Es zählt wie abgebrochene Läufe zu
+    keiner Quote.
+    """
+    head = [*head, "Läufe", *ENDINGS, *(["nicht ausgeführt"] if planned else []),
+            "Gesamterfolg", "Empfehlungsqualität", "technische Zuverlässigkeit", "Entscheidung richtig",
+            "Begründung vollständig"]
+    lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    for key, group in sorted(groups.items()):
+        counts = Counter(ending(run, expected_for(run, orders)) for run in group)
+        right, done = counts[RECOMMENDED] + counts[REFUSED_RIGHTLY], len(completed(group))
+        rated = right + counts[WRONG]
+        failed = len(group) - done - counts[STOPPED]
+        decided = [run for run in group if decision(run)]
+        judged = [(decision(run), accepted) for run in decided if (accepted := expected_for(run, orders))]
+        cells = [*key, len(group), *(counts[name] for name in ENDINGS), *([max(planned - len(group), 0)] if planned else []),
+                 f"{right} von {rated + failed}" if rated else "–", f"{right} von {rated}" if rated else "–",
+                 f"{done} von {done + failed}" if done + failed else "–", share(judged) if judged else "–",
+                 f"{done} von {len(decided)}" if decided else "–"]
         lines.append("| " + " | ".join(map(str, cells)) + " |")
     return lines
 
@@ -357,7 +432,7 @@ def channels(runs: list[dict], orders: dict[str, dict]) -> list[str]:
                  f"{sum(map(false_statement, decided))} von {len(decided)}",
                  f"{len(calls) / count:.1f}".replace(".", ","), sum(not call["ok"] for call in calls),
                  round(sum(map(total_tokens, group)) / count), max(prompts, default=0),
-                 f"{sum(run['seconds'] for run in group) / count:.1f} s".replace(".", ",")]
+                 average([run["seconds"] for run in completed(group)], unit=" s")]
         lines.append("| " + " | ".join(map(str, cells)) + " |")
     return lines
 
@@ -564,8 +639,150 @@ def error_kinds(runs: list[dict], orders: dict[str, dict], listing: bool = False
     return lines + (details if listing and len(details) > 3 else [])
 
 
-def state_warnings(runs: list[dict]) -> list[str]:
-    """Hinweise, wenn Läufe nicht vom selben Stand stammen. Leer heißt: einheitlich."""
+# ---------------------------------------------------------------------------
+# Hardwarevergleich
+# ---------------------------------------------------------------------------
+
+def computer(run: dict) -> str:
+    return (run.get("hardware") or {}).get("id") or "unbekannter Rechner"
+
+
+def number(value: float | None, unit: str = "", digits: int = 1) -> str:
+    return "unbekannt" if value is None else f"{value:.{digits}f}{unit}".replace(".", ",")
+
+
+def markdown_table(head: list[str], rows: list[list]) -> list[str]:
+    return ["| " + " | ".join(head) + " |", "|" + "---|" * len(head),
+            *("| " + " | ".join(str(cell).replace("|", "/") for cell in row) + " |" for row in rows)]
+
+
+def shared_runs(groups: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    """Nur Läufe (Auftrag und Runde), die auf jedem Rechner durchgeführt wurden. Abgebrochene gehören nicht dazu."""
+    def key(run: dict) -> tuple:
+        return run["order_id"], (run.get("series") or {}).get("round")
+
+    common = set.intersection(*({key(run) for run in group if not stopped(run)} for group in groups.values()))
+    return {name: [run for run in group if key(run) in common and not stopped(run)] for name, group in groups.items()}
+
+
+def seconds_per_order(runs: list[dict]) -> dict[str, float]:
+    """Median je Auftrag, nur wenn jeder Lauf des Auftrags abgeschlossen ist.
+
+    Sonst fielen gerade die langsamen Läufe weg, und der Rechner sähe schneller aus, als er ist.
+    """
+    groups: dict[str, list[dict]] = defaultdict(list)
+    for run in runs:
+        groups[run["order_id"]].append(run)
+    return {order: statistics.median(run["seconds"] for run in group)
+            for order, group in groups.items() if len(completed(group)) == len(group)}
+
+
+def hardware_report(runs: list[dict], orders: dict[str, dict], histories: dict[str, dict], planned: int) -> list[str]:
+    """Vergleicht Rechner bei sonst gleichen Bedingungen. histories: verlauf.json je Rechner."""
+    groups: dict[str, list[dict]] = defaultdict(list)
+    for run in runs:
+        groups[computer(run)].append(run)
+    names = sorted(groups)
+
+    def values(name: str, read) -> str:
+        """Alle Werte, die in den Läufen vorkamen. Mehr als einer heißt: Er hat sich während der Reihe geändert."""
+        return "; ".join(dict.fromkeys(str(read(run) or "unbekannt") for run in groups[name]))
+
+    equipment = markdown_table(
+        ["Rechner", "System", "Prozessor", "Arbeitsspeicher", "Grafik", "Strom", "Modell im Speicher", "Backend (abgeleitet)",
+         "Modellgröße", "Quantisierung", "Kontext", "Ollama"],
+        [[name, values(name, lambda run: run["hardware"]["system"]), values(name, lambda run: run["hardware"]["cpu"]),
+          values(name, lambda run: number(run["hardware"]["ram_gb"], " GB", 0)
+                 + (" gemeinsam mit der GPU" if run["hardware"]["unified_memory"] else "")),
+          values(name, lambda run: systeminfo.gpu_text(run["hardware"])), values(name, lambda run: run["hardware"]["power"]),
+          values(name, lambda run: systeminfo.split_text(run["model_memory"])), values(name, lambda run: run["model_backend"]),
+          values(name, lambda run: number((run["model_memory"] or {}).get("size_gb"), " GB")),
+          *(values(name, lambda run, key=key: run["versions"].get(key)) for key in ("quantization", "context_length", "ollama"))]
+         for name in names])
+
+    durations, speeds = [], []
+    for name in names:
+        done, history = [run["seconds"] for run in completed(groups[name])], histories.get(name) or {}
+        lost = sum(run["seconds"] for run in groups[name]) - sum(done)
+        durations.append([name, len(done), average(done, unit=" s"),
+                          number(statistics.median(done), " s") if done else "–",
+                          f"{number(min(done))} bis {number(max(done), ' s')}" if done else "–",
+                          number(statistics.stdev(done), " s") if len(done) > 1 else "–", number(lost, " s"),
+                          number(history["used_seconds"] / 3600, " h", 2) if history else "unbekannt"])
+        loads, probes = [item["seconds"] for item in history.get("loads", [])], history.get("probes", [])
+        speeds.append([name, len(loads), " / ".join(number(value) for value in loads) or "–", len(probes),
+                       *(" → ".join(number(probe.get(key)) for probe in probes) or "–"
+                         for key in ("read_tokens_per_second", "write_tokens_per_second"))])
+
+    # Eine unvollständige Reihe darf den Vergleich nicht verschieben: Verglichen wird, was überall gelaufen ist.
+    comparable = shared_runs(groups)
+    executed = {name: sum(not stopped(run) for run in groups[name]) for name in names}
+    unfinished = [f"**Unvollständig:** {name} hat {executed[name]} von {planned} Läufen durchgeführt."
+                  for name in names if executed[name] < planned]
+    medians = {name: seconds_per_order(comparable[name]) for name in names}
+    # Bezug ist der schnellste Rechner, gemessen an den Aufträgen, die überall abgeschlossen sind.
+    shared = set.intersection(*(set(medians[name]) for name in names))
+    factors = ["Kein Auftrag ist auf allen Rechnern vollständig abgeschlossen, ein Faktor lässt sich nicht berechnen."]
+    if shared and len(names) > 1:
+        reference = min(names, key=lambda name: statistics.median(medians[name][order] for order in shared))
+        rows = []
+        for name in names:
+            common = sorted(set(medians[name]) & set(medians[reference]))
+            ratios = [medians[name][order] / medians[reference][order] for order in common]
+            rows.append([name, f"{number(statistics.median(ratios))}-fach", f"{number(min(ratios))} bis {number(max(ratios))}",
+                         f"{len(common)} von {len({run['order_id'] for run in runs})}"])
+        factors = markdown_table(["Rechner", f"Dauer gegenüber {reference}", "Spanne je Auftrag", "verglichene Aufträge"], rows)
+    elif len(names) == 1:
+        factors = ["Erst mit einem zweiten Rechner möglich."]
+
+    def cell(name: str, order: str) -> str:
+        if order in medians[name]:
+            return number(medians[name][order], " s")
+        group = [run for run in groups[name] if run["order_id"] == order]
+        kinds = Counter(ending(run, []) for run in group if run["result"]["status"] == ERROR)
+        return (", ".join(f"{count}× {kind}" for kind, count in kinds.items())
+                or ("kein gemeinsamer Lauf" if group else "nicht ausgeführt"))
+
+    per_order = markdown_table(["Auftrag", "Art", *names],
+                      [[order, orders.get(order, {}).get("art", "?"), *(cell(name, order) for name in names)]
+                       for order in sorted({run["order_id"] for run in runs})])
+    shared_table = []
+    if unfinished and len(names) > 1:
+        unfinished += ["", "Geschwindigkeitsfaktor und Median je Auftrag nutzen nur die Läufe, die auf allen Rechnern "
+                       "durchgeführt wurden. Die übrigen Tabellen zeigen alle Läufe und sind zwischen den Rechnern nur "
+                       "eingeschränkt vergleichbar."]
+        shared_table = ["", "## Ausgang der gemeinsamen Läufe", "",
+                        *(endings({(name,): comparable[name] for name in names}, orders, ["Rechner"])
+                          if comparable[names[0]] else ["Kein Lauf wurde auf allen Rechnern durchgeführt."])]
+    return [*unfinished, *([""] if unfinished else []), "## Rechner und Modell", "", *equipment,
+            "", "„Modell im Speicher“ sagt, wo das Modell liegt, nicht wie stark CPU und GPU ausgelastet waren.",
+            "", "## Ausgang der Läufe", "", *endings({(name,): groups[name] for name in names}, orders, ["Rechner"], planned),
+            *shared_table,
+            "", "## Dauer je Auftrag (nur abgeschlossene Läufe)", "",
+            *markdown_table(["Rechner", "Läufe", "Mittel", "Median", "Spanne", "Standardabweichung", "Zeit in gescheiterten Läufen",
+                    "Messzeit insgesamt"], durations),
+            "", "## Laden und Tempo", "",
+            *markdown_table(["Rechner", "Ladevorgänge", "Ladezeit in s", "Tempoproben", "Lesen in Token/s", "Schreiben in Token/s"], speeds),
+            "", "## Geschwindigkeitsfaktor", "", *factors,
+            "", "## Median je Auftrag", "", *per_order]
+
+
+def load_histories(paths: list[Path]) -> dict[str, dict]:
+    """verlauf.json aus den Ordnern der Protokolle, nach Kennung des Rechners (Name des übergeordneten Ordners)."""
+    found = {}
+    for folder in {path.parent for path in paths}:
+        try:
+            found[folder.parent.name] = json.loads((folder / HISTORY_FILE).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+    return found
+
+
+def state_warnings(runs: list[dict], hardware: bool = False) -> list[str]:
+    """Hinweise, wenn Läufe nicht vom selben Stand stammen. Leer heißt: einheitlich.
+
+    hardware: Im Hardwarevergleich sind verschiedene Rechner gewollt.
+    """
     versions = [run.get("versions") or {} for run in runs]
     found = []
     if codes := {item["code"] for item in versions if item.get("code")}:
@@ -573,6 +790,8 @@ def state_warnings(runs: list[dict]) -> list[str]:
             found.append(f"Läufe aus {len(codes)} Codeständen: {', '.join(sorted(codes))}.")
         if unknown := sum(not item.get("code") for item in versions):
             found.append(f"{unknown} Läufe ohne protokollierten Codestand.")
+    if len(controls := {(run.get("series") or {}).get("control") for run in runs} - {None}) > 1:
+        found.append(f"Läufe aus {len(controls)} Ständen der Messsteuerung: {', '.join(sorted(controls))}.")
     if changed := sum(bool(item.get("code_changed")) for item in versions):
         found.append(f"{changed} Läufe mit nicht committeten Änderungen an Code oder Daten.")
     models: dict[str, set] = defaultdict(set)
@@ -591,9 +810,20 @@ def state_warnings(runs: list[dict]) -> list[str]:
             values = {item[name] for item in source if name in item and (name, item[name]) != ("seed", None)}
             if len(values) > 1:
                 found.append(f"Läufe mit verschiedenen Werten bei {name}: {', '.join(sorted(map(str, values)))}.")
-    if len(systems := {item["system"] for item in versions if item.get("system")}) > 1:
-        found.append(f"Läufe von {len(systems)} verschiedenen Systemen. Laufzeiten nicht vergleichen, auch "
-                     "Antworten lokaler Modelle können abweichen.")
+    # Bei einem Anbieter rechnet das Modell nicht hier, dann ist der eigene Rechner fast ohne Bedeutung.
+    local = [run for run in runs if (run.get("hardware") or {}).get("model_host") != systeminfo.PROVIDER]
+    computers = {computer(run) for run in local if run.get("hardware")}
+    systems = {(run.get("versions") or {}).get("system") for run in local} - {None}
+    if not hardware and max(len(computers), len(systems)) > 1:
+        found.append(f"Läufe von {max(len(computers), len(systems))} verschiedenen Systemen. Laufzeiten nicht vergleichen, "
+                     "auch Antworten lokaler Modelle können abweichen.")
+    for name in sorted(computers):
+        splits = {systeminfo.split_text(run["model_memory"]) for run in local
+                  if computer(run) == name and run["settings"]["llm"]["model"] and run.get("model_memory")}
+        if len(splits) > 1:
+            found.append(f"Auf {name} war das Modell verschieden verteilt: {', '.join(sorted(splits))}.")
+    if asleep := sum(run.get("wall_seconds", 0) - run["seconds"] > 5 for run in runs):
+        found.append(f"{asleep} Läufe, während derer der Rechner vermutlich im Ruhezustand war. Ihre Dauer ist zu kurz angegeben.")
     return found
 
 
@@ -615,7 +845,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--errors", action="store_true", help="jeden auffälligen Lauf zum Nachlesen auflisten")
     parser.add_argument("--only-orders", action="store_true",
                         help="nur Läufe zu Aufträgen aus der Auftragsdatei zählen (für Teilmengen)")
+    parser.add_argument("--hardware", type=int, metavar="LÄUFE",
+                        help="Rechner vergleichen, mit der Zahl geplanter Läufe je Rechner")
     args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):  # Windows schreibt umgeleitete Ausgaben sonst nicht in UTF-8
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
 
     orders = load_orders(args.orders) if args.orders else {}
     found = [run for run in load_runs(args.paths or sorted(RUNS_DIR.glob("*.json")))
@@ -624,7 +859,22 @@ def main(argv: list[str] | None = None) -> int:
     if not runs:
         print("Keine Laufprotokolle gefunden.", file=sys.stderr)
         return 1
+    outages = f", dazu {len(found) - len(runs)} Ausfälle (Modell oder Shop nicht erreichbar, nicht gezählt)"
+    print(f"{len(runs)} Läufe{outages if len(found) > len(runs) else ''}")
+    state = code_state(("scripts", *CODE_PATHS))
+    print(f"Ausgewertet mit Stand {state['code'] or 'unbekannt'}{' und nicht committeten Änderungen' if state['code_changed'] else ''}\n")
+    for warning in state_warnings(runs, args.hardware is not None):
+        print(f"**Achtung:** {warning}\n")
+    if args.hardware is not None:
+        print("\n".join(hardware_report([run for run in runs if run.get("hardware")], orders,
+                                        load_histories(args.paths), args.hardware)))
+        return 0
     sections = ["## Je Modell, Temperatur, Datenquelle, Variante und Modus", "", *summarize(runs, orders)]
+    groups: dict[tuple, list[dict]] = defaultdict(list)
+    for run in runs:
+        groups[group_key(run)].append(run)
+    sections += ["", "## Ausgang der Läufe", "",
+                 *endings(groups, orders, ["Modell", "Temp.", "Daten", "Variante", "Modus"])]
     if any("art" in item for item in orders.values()):
         sections += ["", "## Je Auftragsart", "", *summarize(runs, orders, "Art")]
     if table := program_check(runs, orders):
@@ -639,10 +889,6 @@ def main(argv: list[str] | None = None) -> int:
         sections += ["", "## Formulierung", "", *table]
     sections += ["", "## Fehlerarten", "", *error_kinds(runs, orders, args.errors)]
     sections += ["", "## Je Auftrag", "", *summarize(runs, orders, "Auftrag")]
-    outages = f", dazu {len(found) - len(runs)} Ausfälle (Modell oder Shop nicht erreichbar, nicht gezählt)"
-    print(f"{len(runs)} Läufe{outages if len(found) > len(runs) else ''}\n")
-    for warning in state_warnings(runs):
-        print(f"**Achtung:** {warning}\n")
     print("\n".join(sections))
     return 0
 

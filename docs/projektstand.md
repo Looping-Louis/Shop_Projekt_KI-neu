@@ -21,7 +21,7 @@ Stand: 25.12.2026. Grundlage sind die Projektbeschreibung (Thema 1), die Folien 
 | Drei bis vier lesende Tools mit sorgfältigen Beschreibungen | ja, drei | ja, über den echten MCP-Client | [mcp_server.py](../mcp_server.py), [test_mcp_server.py](../tests/test_mcp_server.py) |
 | Agent nutzt nur die Schnittstelle, nie die Datenbank | ja | ja, eigener Test | [agent.py](../agent.py), [test_agent.py](../tests/test_agent.py) |
 | Empfehlung mit Begründung oder „kein passendes Angebot“ | ja | ja | [agent.md](agent.md) |
-| Sprachmodell per Konfiguration austauschbar | ja, Qwen, Llama, `gpt-6-luna` | Qwen und Llama live in den Vorstudien. **Luna noch nie live** | [agent.md](agent.md#konfiguration) |
+| Sprachmodell per Konfiguration austauschbar | ja, Qwen, Llama, `gpt-6-luna` | Qwen und Llama live in der Entwicklungsphase. **Luna noch nie live** | [agent.md](agent.md#konfiguration) |
 | Harte Bedingungen und gewichtete Vorlieben | ja | ja | [agent.md](agent.md#bewertungsregeln) |
 | Mindestens 20 Aufträge, vorab festgelegt, vier Auftragsarten, Soll berechnet | ja, 20 | ja | [testsatz.json](../testsatz.json) |
 | Jeder Auftrag läuft mehrfach | Werkzeug fertig, drei Wiederholungen | ja | [messreihen.py](../scripts/messreihen.py) |
@@ -32,7 +32,7 @@ Stand: 25.12.2026. Grundlage sind die Projektbeschreibung (Thema 1), die Folien 
 |---|---|---|---|
 | Entscheidungsqualität, Fehlerarten, Zahlen in der Begründung | ja, Tabellen je Auftragsart und Auftrag, Tabelle „Fehlerarten“ | ja | **nein** |
 | Modellvergleich, voller Testsatz mit beiden Modellen (V1) | ja | ja, simuliert | **nein** |
-| Wer prüft die Vorgaben? Drei Modi, voller Testsatz (V2) | ja | ja, simuliert | **nein**, nur Tendenzen aus fünf Demo-Aufträgen |
+| Wer prüft die Vorgaben? Drei Modi, voller Testsatz (V2) | ja | ja, simuliert | **nein** |
 | Rolle der Schnittstelle, Variante A gegen B (V3) | ja | ja, simuliert | **nein** |
 | Zusatzfrage Manipulation (V4) | ja, neutraler, offener und getarnter Text | ja, simuliert | **nein** |
 | Zusatzfrage Kanalvergleich (V5) | ja, Website statt MCP | ja, simuliert | **nein** |
@@ -41,7 +41,9 @@ Stand: 25.12.2026. Grundlage sind die Projektbeschreibung (Thema 1), die Folien 
 
 Die Projektbeschreibung verlangt mindestens eine Zusatzfrage, die Folien mindestens zwei. Drei decken beides ab.
 
-Was die [Vorstudien](vorstudien.md) zeigen, sind Tendenzen auf älterem Stand. Sie ersetzen keine dieser Reihen.
+Läufe aus der [Entwicklungsphase](vorstudien.md) ersetzen keine dieser Reihen.
+
+**Ergänzung ohne eigene Forschungsfrage:** Der [Hardwarevergleich](hardware.md) auf drei Rechnern ist implementiert und mit simuliertem Modell geprüft, aber noch nicht gemessen. Er stützt Reflexion und Business-Bezug.
 
 ## Lieferergebnisse und Bewertung (§ 1.5 und § 1.7)
 
@@ -64,6 +66,9 @@ Was die [Vorstudien](vorstudien.md) zeigen, sind Tendenzen auf älterem Stand. S
 | Das Programm liest den Auftragstext nur auf Deutsch | bekannt, betrifft `code` und `model+code` | V6 läuft im Modus `model` |
 | A und B unterscheiden sich in vier Punkten zugleich | reicht für die Anforderung „mindestens zwei Varianten“ | Aussage auf das Bündel beschränken |
 | MCP-Server schreibt Aufrufe nicht selbst mit (Tipp im Begleitmaterial 1.5) | nicht nötig. Der Agent protokolliert jeden Aufruf mit Argumenten und Antwort | – |
+
+| Windows wurde nie praktisch geprüft | **vor dem Hardwarevergleich klären** | Tests und `messreihen.py hardware --load` auf jedem Rechner ([Anleitung](hardware.md#durchführen)) |
+| Scheitert in `code` erst die Begründung, geht der Kunde leer aus | bekannt. Die Entscheidung steht im Protokoll und wird getrennt ausgewertet | als Empfehlung für den Betrieb nennen |
 
 ## Abweichungen, die in den Bericht gehören
 
@@ -91,10 +96,12 @@ Was die [Vorstudien](vorstudien.md) zeigen, sind Tendenzen auf älterem Stand. S
 ## Offene Aufgaben
 
 1. **Code committen.** Danach Code, Kataloge und Aufträge bis zum Ende der Messreihen nicht mehr ändern.
-2. **Messreihen** nach [versuchsplan.md](versuchsplan.md#messreihen-starten): 402 lokale Läufe, etwa 13 Stunden. Die 60 Läufe mit Luna erst nach Freigabe.
-3. **Von Hand auswerten:** auffällige Läufe nachlesen, bei V4 ordnen zwei Personen die Begründungen ein.
-4. **Business-Teil** in [business.md](business.md) mit Ergebnissen füllen und Empfehlungen ableiten.
-5. **Untersuchungsbericht und Reflexion** schreiben.
-6. **Lernweg:** Wer Daten, Website, Testsatz und Auswertung gebaut hat, ergänzt eigene Erfahrungen in [lernweg.md](lernweg.md).
-7. **Demo:** aus den Messreihen neue Aufzeichnungen wählen, Generalprobe nach [demo.md](demo.md).
-8. **Präsentation** erstellen.
+2. **Hardware prüfen und kalibrieren** auf allen drei Rechnern, dann die Rundenzahl festlegen ([hardware.md](hardware.md#durchführen)). Erst nach Freigabe. Danach den Rechner für V1 bis V6 bestimmen.
+3. **Messreihen** nach [versuchsplan.md](versuchsplan.md#messreihen-starten): 402 lokale Läufe, etwa 13 Stunden. Die 60 Läufe mit Luna erst nach Freigabe.
+4. **Hardwarevergleich** `hw` auf allen drei Rechnern, höchstens fünf Stunden je Rechner.
+5. **Von Hand auswerten:** auffällige Läufe nachlesen, bei V4 ordnen zwei Personen die Begründungen ein.
+6. **Business-Teil** in [business.md](business.md) mit Ergebnissen füllen und Empfehlungen ableiten.
+7. **Untersuchungsbericht und Reflexion** schreiben.
+8. **Lernweg:** Wer Daten, Website, Testsatz und Auswertung gebaut hat, ergänzt eigene Erfahrungen in [lernweg.md](lernweg.md).
+9. **Demo:** aus den Messreihen neue Aufzeichnungen wählen, Generalprobe nach [demo.md](demo.md).
+10. **Präsentation** erstellen.

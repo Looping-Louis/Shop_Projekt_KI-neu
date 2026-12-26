@@ -48,8 +48,8 @@ class AuswertungTest(unittest.TestCase):
         ])
         self.assertIn("4 Läufe", output)
         old = "| testmodell | 0 | nicht protokolliert | B | code |"
-        self.assertIn(f"{old} 4 | 2 von 4 | – | 1 | 12,5 s | 0,8 | 0,5 | 0 von 3 | 0 |", output)
-        self.assertIn(f"{old} preis | 2 | 1 von 2 | – | PB-006-A1 ×1, PB-006-A2 ×1 |", output)
+        self.assertIn(f"{old} 4 | 2 von 4 | 2 von 3 | – | 1 | 13,3 s | 1,0 | 0,7 | 0 von 3 | 0 |", output)
+        self.assertIn(f"{old} preis | 2 | 1 von 2 | 1 von 2 | – | PB-006-A1 ×1, PB-006-A2 ×1 |", output)
 
     def test_target_for_older_runs_comes_from_order_file(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -125,6 +125,84 @@ class AuswertungTest(unittest.TestCase):
             self.assertIn(text, output)
         self.assertNotIn("bei seed", output)  # Luna kennt keinen Seed
 
+    def test_every_run_has_exactly_one_ending(self):
+        def failed(kind):
+            return run("T", "technischer_fehler", expected_offer_id="A", seconds=600.0, error={"message": "…", "kind": kind})
+
+        runs = [run("T", "empfehlung", "A", expected_offer_id="A"), run("T", "empfehlung", "A", expected_offer_id="A"),
+                run("U", "kein_passendes_angebot", expected_offer_id=None), run("T", "empfehlung", "B", expected_offer_id="A"),
+                run("T", "kein_passendes_angebot", expected_offer_id="A"), run("T", "pruefung_nicht_bestanden", expected_offer_id="A"),
+                failed("zeitlimit"), failed("abgeschnitten"), failed("abgebrochen")]
+        output = self.table(runs)
+        # 2 richtig empfohlen, 1 richtig abgelehnt, 3 falsch, je 1 Zeitlimit, anderer Fehler und Abbruch
+        self.assertIn("| code | 9 | 2 | 1 | 3 | 1 | 1 | 1 | 3 von 8 | 3 von 6 | 6 von 8 | 3 von 6 | 6 von 6 |", output)
+        # Ein Zeitlimit verlängert die mittlere Dauer nicht und zählt nicht als falsche Empfehlung.
+        self.assertIn("| code | 9 | 3 von 8 | 3 von 6 | – | 3 | 10,0 s |", output)
+
+    def test_decision_counts_even_if_the_explanation_timed_out(self):
+        def failed(decision, expected="A"):
+            return run("T", "technischer_fehler", expected_offer_id=expected, decision=decision,
+                       error={"message": "…", "kind": "zeitlimit"})
+
+        runs = [run("T", "empfehlung", "A", expected_offer_id="A"), failed("A"), failed("B"), failed(None),
+                failed("kein_passendes_angebot", expected=None)]
+        output = self.table(runs)
+        # Vier Zeitlimits, kein falsches Ergebnis. Drei von vier getroffenen Entscheidungen waren richtig, eine Begründung fertig.
+        self.assertIn("| code | 5 | 1 | 0 | 0 | 4 | 0 | 0 | 1 von 5 | 1 von 1 | 1 von 5 | 3 von 4 | 1 von 4 |", output)
+
+    def test_unfinished_hardware_series_is_marked_and_compared_fairly(self):
+        def rounds(computer, seconds, *numbers):
+            return [self.hardware_run(computer, order, value, series={"name": "hw", "round": number})
+                    for number in numbers for order, value in seconds.items()]
+
+        runs = [*rounds("pc", {"T02": 10.0, "T03": 10.0}, 1), *rounds("pc", {"T02": 90.0, "T03": 90.0}, 2),
+                *rounds("laptop", {"T02": 30.0, "T03": 30.0}, 1),
+                self.hardware_run("laptop", "T02", 200.0, "abgebrochen", series={"name": "hw", "round": 2})]
+        output = self.table(runs, "--hardware", "4")
+        self.assertIn("**Unvollständig:** laptop hat 2 von 4 Läufen durchgeführt.", output)
+        self.assertNotIn("**Unvollständig:** pc", output)
+        self.assertIn("## Ausgang der gemeinsamen Läufe", output)
+        self.assertIn("| pc | 2 | 2 |", output)
+        self.assertIn("| laptop | 3,0-fach | 3,0 bis 3,0 | 2 von 2 |", output)  # nur Runde 1, sonst wäre der PC langsamer
+        # Der abgebrochene Lauf zählt zu keiner Quote.
+        self.assertIn("| laptop | 3 | 2 | 0 | 0 | 0 | 0 | 1 | 1 | 2 von 2 | 2 von 2 | 2 von 2 |", output)
+        self.assertNotIn("Unvollständig", self.table(runs, "--hardware", "2"))
+
+    def test_runs_from_different_control_scripts_are_reported(self):
+        runs = [self.hardware_run("pc", "T02", 10.0, series={"control": name}) for name in ("m1", "m2")]
+        self.assertIn("Läufe aus 2 Ständen der Messsteuerung: m1, m2.", self.table(runs))
+        self.assertIn("Ausgewertet mit Stand", self.table(runs))
+
+    def hardware_run(self, computer, order_id, seconds, kind=None, gpu=100, **changes):
+        result = ("technischer_fehler", None) if kind else ("empfehlung", "A")
+        return run(order_id, *result, seconds=seconds, expected_offer_id="A", wall_seconds=seconds, model_backend=None,
+                   error={"message": "…", "kind": kind} if kind else None,
+                   versions={"code": "abc", "code_changed": False, "system": computer, "ollama": "1", "context_length": 16384},
+                   model_memory={"size_gb": 8.0, "vram_gb": 8.0 * gpu / 100, "gpu_percent": gpu},
+                   hardware={"id": computer, "system": "X", "cpu": "C", "ram_gb": 16.0, "unified_memory": False, "gpus": [],
+                             "power": None, "model_host": "dieser Rechner"}, **changes)
+
+    def test_hardware_report_compares_only_completed_orders(self):
+        runs = [self.hardware_run("pc", "T02", 10.0), self.hardware_run("pc", "T02", 20.0), self.hardware_run("pc", "T03", 10.0),
+                self.hardware_run("laptop", "T02", 60.0, gpu=40), self.hardware_run("laptop", "T02", 60.0, gpu=40),
+                self.hardware_run("laptop", "T03", 600.0, "zeitlimit", gpu=40)]
+        output = self.table(runs, "--hardware", "4")
+        self.assertIn("60 % CPU / 40 % GPU", output)
+        self.assertIn("| laptop | 3 | 2 | 0 | 0 | 1 | 0 | 0 | 1 | 2 von 3 | 2 von 2 | 2 von 3 |", output)
+        self.assertIn("| laptop | 2 | 60,0 s | 60,0 s | 60,0 bis 60,0 s | 0,0 s | 600,0 s | unbekannt |", output)
+        # T03 lief auf dem Laptop ins Zeitlimit und geht deshalb nicht in den Faktor ein.
+        self.assertIn("| laptop | 4,0-fach | 4,0 bis 4,0 | 1 von 2 |", output)
+        self.assertIn("| T03 | ? | 1× Zeitlimit | 10,0 s |", output)
+        self.assertNotIn("verschiedenen Systemen", output)  # hier gewollt
+        self.assertIn("2 verschiedenen Systemen", self.table(runs))
+        only_timeouts = [self.hardware_run("pc", "T02", 10.0), self.hardware_run("laptop", "T02", 600.0, "zeitlimit")]
+        self.assertIn("ein Faktor lässt sich nicht berechnen", self.table(only_timeouts, "--hardware", "1"))
+
+    def test_sleep_and_changed_split_are_reported(self):
+        output = self.table([self.hardware_run("pc", "T02", 10.0), {**self.hardware_run("pc", "T02", 10.0, gpu=60), "wall_seconds": 700}])
+        self.assertIn("1 Läufe, während derer der Rechner vermutlich im Ruhezustand war", output)
+        self.assertIn("Auf pc war das Modell verschieden verteilt: 100 % GPU, 40 % CPU / 60 % GPU", output)
+
     def test_only_orders_limits_the_tables_to_a_subset(self):
         with tempfile.TemporaryDirectory() as directory:
             orders = Path(directory) / "teilmenge.json"
@@ -147,9 +225,9 @@ class AuswertungTest(unittest.TestCase):
             run("T05", "empfehlung", "PB-010-A2", attempts=attempts("PB-010-A2"), **target),
             run("T05", "technischer_fehler", attempts=None, **target),  # ohne Modellwahl
         ])
-        self.assertIn("| model+code | 4 | 3 von 4 | 1 von 3 | 1 |", output)
+        self.assertIn("| model+code | 4 | 3 von 4 | 3 von 3 | 1 von 3 | 1 |", output)
         unmatched = run("T18", "kein_passendes_angebot", expected_offer_id=None, mode="model", attempts=attempts(None))
-        self.assertIn("| model | 1 | 1 von 1 | 1 von 1 |", self.table([unmatched]))
+        self.assertIn("| model | 1 | 1 von 1 | 1 von 1 | 1 von 1 |", self.table([unmatched]))
 
     def test_check_table_shows_what_the_program_changed(self):
         def checked(expected, status, offer_id, *choices):

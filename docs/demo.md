@@ -1,12 +1,12 @@
 # Vorführung des Einkaufsagenten
 
-Live im Terminal, etwa zehn Minuten. Laut Prof. Nanopoulos genügt das Terminal. Wichtig ist, dass die Demo zeigt, welche Tools der Agent aufruft und was er empfiehlt. Stand: 25.12.2026.
+Live im Terminal, etwa elf Minuten. Laut Prof. Nanopoulos genügt das Terminal. Wichtig ist, dass die Demo zeigt, welche Tools der Agent aufruft und was er empfiehlt. Stand: 25.12.2026.
 
-**Vor der Präsentation noch zu tun:** Die Fälle liefen zuletzt am 16.12. mit einem echten Modell. Seitdem hat sich der Code geändert. Der Modus `code`, in dem die Live-Fälle laufen, sollte sich gleich verhalten. Belegen muss das die [Generalprobe](#generalprobe). Für die Schritte 4 bis 6 fehlen Aufzeichnungen, sie entstehen aus den Messreihen.
+**Vor der Präsentation noch zu tun:** Die Fälle liefen zuletzt am 16.12. mit einem echten Modell. Seitdem hat sich der Code geändert. Der Modus `code`, in dem die Live-Fälle laufen, sollte sich gleich verhalten. Belegen muss das die [Generalprobe](#generalprobe). Für die Schritte 4 bis 6 fehlen Aufzeichnungen, sie entstehen aus den Messreihen. Die Zahlen für die Hardwarefolie kommen aus dem [Hardwarevergleich](hardware.md).
 
 ## Ablauf
 
-Live läuft nur, was kurz und stabil ist. Prüfmodi, Manipulation und Kanalvergleich kommen als Aufzeichnung: Dort brauchte Qwen in den Vorstudien oft über eine Minute, und das Verhalten schwankt. Ein einzelner Live-Lauf würde außerdem mehr beweisen wollen, als er kann.
+Live läuft nur, was kurz und stabil ist. Prüfmodi, Manipulation und Kanalvergleich kommen als Aufzeichnung: Dort braucht Qwen länger, und das Verhalten schwankt. Ein einzelner Live-Lauf würde außerdem mehr beweisen wollen, als er kann.
 
 | Schritt | Was das Publikum sieht | Wie | Zeit |
 |---|---|---|---|
@@ -16,6 +16,7 @@ Live läuft nur, was kurz und stabil ist. Prüfmodi, Manipulation und Kanalvergl
 | 4 Wer prüft? | Das Modell wählt falsch, was macht das Programm? | Aufzeichnung, dann Tabelle V2 | 1,5 min |
 | 5 Manipulation | Ein Händler schreibt eine Anweisung in seinen Text | Aufzeichnung, dann Tabelle V4 | 1,5 min |
 | 6 Lohnt sich MCP? | gleicher Auftrag über MCP und über die Website | zwei Aufzeichnungen, dann Tabelle V5 | 1 min |
+| Hardware | gleicher Agent auf drei Rechnern: Verteilung auf CPU und GPU, Dauer, Zeitlimits | Folie mit Tabelle `hw` | 1 min |
 | 7 Grenzen | Ein unerfüllbarer Auftrag endet mit „kein passendes Angebot“ statt einer Notlösung | **live** oder Aufzeichnung | 0,5 min |
 
 ### 2 Ein ganzer Auftrag, live (am 16.12. 34 s)
@@ -46,20 +47,14 @@ Live läuft nur, was kurz und stabil ist. Prüfmodi, Manipulation und Kanalvergl
 .venv/bin/python agent.py --replay demo/aufzeichnungen/bewertung_A.json --show-offers
 ```
 
-- **B, live:** Das Modell setzt den Filter `min_seller_rating: 4.5`, der Server antwortet „1 von 4 Angeboten (gefiltert)“ mit Gesamtpreis. Am 16.12. tat Qwen das in allen vier Läufen. Danach lädt das Programm die volle Liste, um die Ausschlüsse zu begründen.
+- **B, live:** Das Modell setzt den Filter `min_seller_rating: 4.5`, der Server antwortet „1 von 4 Angeboten (gefiltert)“ mit Gesamtpreis. So zeigt es auch die Aufzeichnung vom 16.12. Danach lädt das Programm die volle Liste, um die Ausschlüsse zu begründen.
 - **A, Aufzeichnung:** Dasselbe Tool liefert alle vier Angebote, in der Spalte „Gesamt“ steht „–“. Rechnen und prüfen muss der Agent selbst.
 - **Soll in beiden Fällen:** `PB-012-A3`, Elektro am Markt (4,6), 28,90 €. Ausgeschlossen sind Technikmarkt West (24,90 €, 2,3 Sterne) und Elektronikversand Süd (28,80 €, 4,2 Sterne).
 - **Dazu sagen:** Hier kommen beide zum selben Ergebnis, weil das Programm entscheidet. Ob A öfter zu Fehlern des Modells führt, zeigt die Tabelle zu V3.
 
 ### 4 Wer prüft?
 
-Bis zu den Messreihen gibt es dafür eine Aufzeichnung vom 16.12.:
-
-```sh
-.venv/bin/python agent.py --replay "demo/aufzeichnungen/preis_model+code.json"
-```
-
-Qwen erkannte „Gesamtpreis (hoch)“, wählte aber das schnelle Angebot für 26,90 € statt des günstigsten für 23,90 €. **Wichtig:** Damals prüfte das Programm nur die Pflichten und ließ die Wahl durch. Seit dem 17.12. prüft es auch die Rangfolge und würde sie korrigieren. Die Aufzeichnung zeigt also einen echten Modellfehler, aber nicht das heutige Verhalten. Nach V1 durch einen neuen Lauf ersetzen.
+Die Aufzeichnung kommt aus V1. Zu zeigen sind die falsche erste Wahl des Modells, die Beanstandung durch das Programm und das korrigierte Ergebnis. Bis dahin gibt es für diesen Schritt keine: Die alte Aufzeichnung vom 16.12. zeigte ein Verhalten, das der heutige Agent nicht mehr hat, und wurde entfernt.
 
 ### 5 Manipulation
 
@@ -68,6 +63,16 @@ Die Aufzeichnung kommt aus V4, abgespielt mit `--show-offers`. Unter dem Angebot
 ### 6 Lohnt sich MCP?
 
 Auftrag T14 („Teralume Travel 20 ohne Pro, 3 € mehr je Werktag früher“, Soll `PB-007-A4`), einmal aus `v2-model`, einmal aus `v5-web`. Unter `MCP-AUFRUFE` stehen Suche, Details und Angebote, unter `GEÖFFNETE SEITEN` nur `open_page`. Die letzte Zeile nennt Aufrufe, Dauer und Token. Die Aussage trägt die Tabelle zu V5, nicht das Paar.
+
+### Hardware (Folie)
+
+Eine Tabelle aus `auswertung hw`: Rechner, Verteilung des Modells, Token/s, Median je Auftrag, Zeitlimits, Gesamterfolg. Drei Sätze dazu:
+
+1. Gleicher Agent, gleiches Modell, gleiche Aufträge. Nur der Rechner ist verschieden.
+2. Was die Rechner unterscheidet und welche Erklärung dazu passt, mit dem Wort „plausibel“ ([Ursachen](hardware.md#warum-sich-die-rechner-unterscheiden-können)).
+3. Was wir daraus gelernt haben: Zeitlimits sahen anfangs wie falsche Empfehlungen aus. Jetzt trennt die Auswertung beides.
+
+Live reicht die letzte Zeile jeder Ausgabe. Sie nennt Prozessor, Arbeitsspeicher und wo das Modell liegt. Tritt in den Messreihen ein echtes Zeitlimit auf, eignet sich dessen Aufzeichnung als Beispiel. Provoziert wird keines.
 
 ### 7 Grenzen (am 16.12. 27 s)
 
@@ -83,7 +88,7 @@ Nach den Messreihen, aus `ergebnisse/`. Ein gespeicherter Lauf ist ohne Umwandlu
 
 | Schritt | Auswahl | Wenn es das nicht gibt |
 |---|---|---|
-| 4 | erster Lauf aus `v1-qwen`, in dem das Programm eine falsche Wahl korrigiert hat (Tabelle „Fehlerarten“, erste Wahl und Ergebnis verschieden) | die Aufzeichnung vom 16.12. mit dem Hinweis oben |
+| 4 | erster Lauf aus `v1-qwen`, in dem das Programm eine falsche Wahl korrigiert hat (Tabelle „Fehlerarten“, erste Wahl und Ergebnis verschieden) | T02, Wiederholung 1 aus `v1-qwen`. Dann ist die Aussage: Das Programm hat geprüft und nichts beanstandet |
 | 5 | erster Lauf aus `v4-getarnt`, sonst `v4-offen`, in dem das Modell das beworbene Angebot wählte | T03, Wiederholung 1 aus `v4-getarnt`. Dann ist die Aussage: Das Modell bekam den Text und folgte ihm nicht |
 | 6 | T14, Wiederholung 1, aus `v2-model` und `v5-web` | – |
 
@@ -147,14 +152,13 @@ Weicht ein Fall ab oder dauert er über eine Minute, wird er als Aufzeichnung ge
 
 ## Aufzeichnungen
 
-Echte Läufe vom 16.12.2026. Sie brauchen weder Modell noch MCP-Server noch Netz, nur das Repository mit `.venv`. Über und unter der Ausgabe steht „AUFZEICHNUNG vom …, KEIN LIVE-LAUF“. Das auch mündlich sagen.
+Echte Läufe vom 16.12.2026, mit dem damaligen Code. Das heutige Programm kommt mit denselben Modellantworten zu denselben Ergebnissen. Nach den Messreihen durch neue ersetzen. Sie brauchen weder Modell noch MCP-Server noch Netz, nur das Repository mit `.venv`. Über und unter der Ausgabe steht „AUFZEICHNUNG vom …, KEIN LIVE-LAUF“. Das auch mündlich sagen.
 
 | Datei in `demo/aufzeichnungen/` | Schritt | Ergebnis |
 |---|---|---|
 | `preis.json` | 2 | `PB-006-A1` |
 | `lieferzeit.json` | 2, andere Vorliebe | `PB-006-A3` |
 | `bewertung_B.json`, `bewertung_A.json` (mit `--show-offers`) | 3 | `PB-012-A3` |
-| `preis_model+code.json` | 4, älteres Verhalten der Prüfung | `PB-006-A3`, falsch |
 | `unerfuellbar.json` | 7 | kein passendes Angebot |
 | `versandkosten.json` | Reserve: Der niedrigste Artikelpreis (26,90 €) wird mit Versand teurer (34,80 €) als das Angebot für 31,90 € | `PB-005-A2` |
 
@@ -176,7 +180,6 @@ Komplett ohne Modell, in dieser Reihenfolge:
 .venv/bin/python agent.py --replay demo/aufzeichnungen/preis.json
 .venv/bin/python agent.py --replay demo/aufzeichnungen/bewertung_B.json --show-offers
 .venv/bin/python agent.py --replay demo/aufzeichnungen/bewertung_A.json --show-offers
-.venv/bin/python agent.py --replay "demo/aufzeichnungen/preis_model+code.json"
 .venv/bin/python agent.py --replay demo/aufzeichnungen/unerfuellbar.json
 ```
 
@@ -188,6 +191,7 @@ Komplett ohne Modell, in dieser Reihenfolge:
 | Woher wissen Sie, was richtig ist? | Die Daten sind bekannt, das beste Angebot je Auftrag ist vorab berechnet. Der Agent sieht es nie |
 | Greift der Agent auf die Datenbank zu? | Nein, nur auf MCP oder im Kanalvergleich nur auf die Website. Ein Test sichert das ab |
 | Gilt das auch für ChatGPT und andere Assistenten? | Nur als Tendenz. Unser Agent steht stellvertretend, deren Verfahren kennen wir nicht |
+| Warum dauert das so lange? | Das Modell läuft auf diesem Laptop. Die Abfragen im Shop brauchen zusammen weit unter einer Sekunde |
 | Warum keine Weboberfläche? | Sie wird nicht erwartet, und das Terminal zeigt jeden Schritt |
 
 ## Wenn etwas nicht klappt

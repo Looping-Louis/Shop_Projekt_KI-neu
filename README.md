@@ -12,6 +12,7 @@ Der Shop für das DHBW-Projekt zeigt den gemeinsamen Produktkatalog und vergleic
 | `catalog.py` | Katalog lesen, für Website und MCP-Server |
 | `mcp_server.py`, `mcp_tools.py` | MCP-Schnittstelle in zwei Varianten |
 | `agent.py`, `agent_policy.py`, `agent_llm.py`, `agent_web.py` | Einkaufsagent: Ablauf, Vorgaben, Sprachmodell, Web-Kanal |
+| `systeminfo.py` | Hardware und Verteilung des Modells auf CPU und GPU |
 | `testsatz*.json` | Aufträge für die Messreihen |
 | `scripts/` | Messreihen, Auswertung, Kurzcheck, MCP-Testclient |
 | `ergebnisse/` | Protokolle der Messreihen |
@@ -227,6 +228,7 @@ export CATALOG_SOURCE=json
 .venv/bin/python agent.py --orders demo/auftraege.json --runs-dir laeufe/probe   # mehrere Aufträge, Protokolle in laeufe/probe
 .venv/bin/python scripts/auswertung.py laeufe/probe/*.json                      # Protokolle als Tabellen
 .venv/bin/python scripts/messreihen.py status              # Messreihen V1 bis V6, siehe Versuchsplan
+.venv/bin/python scripts/messreihen.py hardware            # Rechner und geladenes Modell anzeigen
 ```
 
 Den MCP-Server startet der Agent selbst. Mit `--variant A|B` wählt man die Schnittstelle, mit `--mode code|model+code|model`, wer die Vorgaben prüft. Mit `--channel web --mode model` liest der Agent statt der MCP-Tools nur die Website ([Kanalvergleich](docs/versuchsplan.md#v5-kanalvergleich)).
@@ -245,7 +247,8 @@ Die Tests setzen ihre Datenquelle selbst und laufen deshalb unabhängig davon, o
 - Die MCP-Tests prüfen beide Varianten über den In-Memory-Client des SDK mit dem lokalen Demokatalog. Für Sonderfälle wie „ausverkauft“ und „ohne Angebote“ verwenden sie zusätzliche Testdaten. [MCP-Tests](tests/test_mcp_server.py)
 - Agenten-Tests ([tests/test_agent.py](tests/test_agent.py)): derselbe echte Server und für den Web-Kanal die echte Website auf einem lokalen Port, aber ein simuliertes Sprachmodell.
 - [tests/test_auswertung.py](tests/test_auswertung.py): das Auswertungsskript mit künstlichen Protokollen.
-- [tests/test_messreihen.py](tests/test_messreihen.py): Starten, Unterbrechen und Fortsetzen der Messreihen mit simuliertem Modell.
+- [tests/test_messreihen.py](tests/test_messreihen.py): Starten, Unterbrechen und Fortsetzen der Messreihen, Zeitgrenzen und Hardwarevergleich mit simuliertem Modell und simuliertem Ollama.
+- [tests/test_systeminfo.py](tests/test_systeminfo.py): Hardwareerkennung mit nachgestellten Ausgaben von macOS, Windows und einem Rechner ohne dedizierte Grafikkarte.
 
 ## Dokumentation
 
@@ -253,10 +256,11 @@ Die Tests setzen ihre Datenquelle selbst und laufen deshalb unabhängig davon, o
 |---|---|
 | [projektstand.md](docs/projektstand.md) | Anforderungen, Stand, offene Aufgaben |
 | [versuchsplan.md](docs/versuchsplan.md) | Forschungsfragen, Messreihen V1 bis V6, Befehle, Auswertung |
+| [hardware.md](docs/hardware.md) | Hardwarevergleich auf drei Rechnern, Einrichtung unter macOS und Windows, Zeitlimits |
 | [business.md](docs/business.md) | Business-Bezug und Reflexion, Grundlage für den Bericht |
 | [demo.md](docs/demo.md) | Ablauf der Vorführung, Aufzeichnungen, Ersatzablauf |
 | [agent.md](docs/agent.md) | Aufbau, Regeln, Laufprotokoll, Konfiguration und Grenzen des Agenten |
 | [mcp_varianten.md](docs/mcp_varianten.md) | Unterschiede zwischen Variante A und B, Hypothesen |
 | [fallstricke.md](docs/fallstricke.md) | Stolperstellen im Katalog |
-| [vorstudien.md](docs/vorstudien.md) | Läufe vom 12. bis 18.12., nicht Teil der Messreihen |
+| [vorstudien.md](docs/vorstudien.md) | Erfahrungen aus der Entwicklungsphase und daraus abgeleitete Verbesserungen |
 | [lernweg.md](docs/lernweg.md) | Entscheidungen, Alternativen, Versionen, Überraschungen |
