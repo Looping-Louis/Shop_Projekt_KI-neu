@@ -375,13 +375,30 @@ class AuswertungTest(unittest.TestCase):
         ], "--orders", str(ROOT / "testsatz_formulierung.json"))
         self.assertIn("| model | präzises Deutsch | 1 | 1 von 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |", output)
         self.assertIn("| model | Umgangssprache | 7 | 2 von 7 | 1 | 1 | 2 | 0 | 1 | 1 | 1 |", output)
-        self.assertIn("| T03-U | Umgangssprache | 3.json | Lieferfrist fehlt (Verstehen) | PB-005-A2 (richtig) |", output)
-        self.assertIn("| T03-U | Umgangssprache | 4.json | Lieferfrist fehlt (Verstehen) | PB-005-A1 (falsch) |", output)
+        self.assertIn("| T03-U | Umgangssprache | 3.json | Lieferfrist fehlt (Verstehen) | „das in spätestens drei Werktagen da ist“ | "
+                      "PB-005-A2 (richtig) |", output)
+        self.assertIn("| T03-U | Umgangssprache | 4.json | Lieferfrist fehlt (Verstehen) | „das in spätestens drei Werktagen da ist“ | "
+                      "PB-005-A1 (falsch) |", output)
         self.assertEqual(output.count("Lieferfrist fehlt"), 3)
         self.assertIn("| model | Englisch | 1 | 0 von 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 |", output)
         self.assertIn("| T06-E | Englisch | 8.json | Farbe (equal): white statt weiss (Übertragen) | "
-                      "kein_passendes_angebot (falsch) |", output)
+                      "„I'm looking for a white power bank with at least 10,000 mAh“ | kein_passendes_angebot (falsch) |", output)
         self.assertNotIn("## Formulierung", self.table([item("T03-U")]))
+
+    def test_every_missing_requirement_is_found_in_every_wording(self):
+        # Deutsch, Umgangssprache und Englisch: Fehlt eine Vorgabe, nennt die Liste die Stelle im Auftrag.
+        orders = json.loads((ROOT / "testsatz_formulierung.json").read_text(encoding="utf-8"))
+        originals = {item["id"]: item["order"] for item in json.loads((ROOT / "testsatz.json").read_text(encoding="utf-8"))}
+        for item in orders:
+            for order in (item["order"], originals[item["basis"]]):
+                with self.subTest(order=order):
+                    found = auswertung.deviations({}, item["expected_policy"])
+                    # Ohne Vorgaben zählt laut Prompt der Gesamtpreis. T14 nennt keine Rangfolge, sondern einen Aufpreis.
+                    self.assertTrue(found)
+                    self.assertNotIn("keine gefunden", auswertung.order_passages(order, found, {}, item["expected_policy"]))
+        invented = {"max_delivery_days": 2}
+        found = auswertung.deviations({**orders[2]["expected_policy"], **invented}, orders[2]["expected_policy"])
+        self.assertEqual(auswertung.order_passages(orders[2]["order"], found, invented, orders[2]["expected_policy"]), "keine gefunden")
 
     def test_deviations_ignore_only_what_the_order_leaves_open(self):
         orders = json.loads((ROOT / "testsatz_formulierung.json").read_text(encoding="utf-8"))

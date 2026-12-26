@@ -8,5 +8,6 @@ Laufprotokolle der Versuchsreihen V1 bis V6, ein Ordner je Modell und Reihe, zum
 - **Protokolle nicht ändern, umbenennen oder einzeln löschen.** Auch falsche Ergebnisse und Ausfälle bleiben liegen.
 - **Committen**, sobald eine Reihe fertig ist. Das ändert den protokollierten Codestand nicht. Logs (`*.log`) bleiben außen vor.
 - Protokolle enthalten Auftrag, Shopdaten, Antworten und Versionen, aber keinen Schlüssel.
+- **Einen Lauf nachlesen:** `agent.py --replay <Datei> --details` ([Anleitung](../docs/versuchsplan.md#einzelne-läufe-nachlesen)).
 
 Aufbau und Befehle: [docs/versuchsplan.md](../docs/versuchsplan.md). Felder der Protokolle: [docs/agent.md](../docs/agent.md#testreihen-und-laufprotokoll).

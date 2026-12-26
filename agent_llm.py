@@ -144,13 +144,14 @@ class Llm:
 
         start = time.perf_counter()
 
-        def record(finish_reason: str, usage=None, model: str | None = None) -> None:
+        def record(finish_reason: str, usage=None, model: str | None = None, text: str | None = None) -> None:
             """Auch gescheiterte Anfragen stehen im Protokoll, sonst fehlt dort die meiste Zeit."""
             self.calls.append({
                 "phase": phase, "seconds": round(time.perf_counter() - start, 2),
                 "prompt_tokens": usage.prompt_tokens if usage else None,
                 "completion_tokens": usage.completion_tokens if usage else None,
-                "finish_reason": finish_reason, "model": model})
+                "finish_reason": finish_reason, "model": model,
+                "text": text})  # Wortlaut der Antwort. Fehlertexte des Anbieters gehören nicht hierher, siehe unten.
 
         try:
             response = await self._client.chat.completions.create(
@@ -178,7 +179,9 @@ class Llm:
             record(OTHER)
             raise LlmError("Das Sprachmodell hat keine Antwort geliefert.")
         choice = response.choices[0]
-        record(choice.finish_reason, response.usage, getattr(response, "model", None))
+        # Ohne den Wortlaut ließe sich bei ungültigem JSON oder abgeschnittener Antwort nicht mehr klären, was los war.
+        record(choice.finish_reason, response.usage, getattr(response, "model", None),
+               choice.message.content or getattr(choice.message, "refusal", None) or "")
         if choice.finish_reason == "length":
             # Eine abgeschnittene Antwort ist unbrauchbar: halbe Tool-Aufrufe oder halbes JSON.
             limit = f"die Obergrenze von {self.settings.max_tokens} Token" if self.settings.max_tokens else "die Längengrenze"

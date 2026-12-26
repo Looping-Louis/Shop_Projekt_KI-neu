@@ -14,6 +14,7 @@ Beispiele (CATALOG_SOURCE=json gesetzt, Ollama läuft):
     python agent.py --channel web --mode model "..."       Website statt MCP, die Website muss laufen
     python agent.py --orders demo/auftraege.json --repeat 3 --runs-dir laeufe/probe
     python agent.py --replay demo/aufzeichnungen/preis.json
+    python agent.py --replay demo/aufzeichnungen/preis.json --details     Textstellen, Herkunft und Rechnung dazu
 
 Shopdaten kommen ausschließlich über MCP, für den Kanalvergleich (--channel web) stattdessen ausschließlich über
 die Website (agent_web.py). Dieses Modul importiert nichts von der Shopseite.
@@ -40,6 +41,7 @@ from mcp import Client, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 import agent_policy as rules
+import agent_trace as trace
 import agent_web as web
 import systeminfo
 from agent_llm import ABORTED, OTHER, OUTAGE, Llm, LlmError, LlmSettings, model_server
@@ -54,8 +56,10 @@ CHANNELS = ("mcp", "web")
 MAX_ROUNDS = 8
 SEARCH_LIMIT = 50  # Obergrenze von search_products
 SHOP_TIMEOUT = 120  # Sekunden je MCP-Aufruf. Ein Dienst auf Render braucht nach einer Pause bis zu einer Minute.
-# Alles, was ein Ergebnis beeinflussen kann. Dokumentation, Tests, Skripte und Protokolle gehören nicht dazu.
-CODE_PATHS = (":(glob)*.py", "templates", "static", "tests/fixtures", ":(glob)testsatz*.json", "requirements.txt")
+# Alles, was ein Ergebnis beeinflussen kann. Dokumentation, Tests, Skripte und Protokolle gehören nicht dazu, die
+# Detailansicht auch nicht: Sie liest nur das Protokoll und lässt sich deshalb nach den Messreihen noch verbessern.
+CODE_PATHS = (":(glob)*.py", "templates", "static", "tests/fixtures", ":(glob)testsatz*.json", "requirements.txt",
+              ":(exclude)agent_trace.py")
 # Nur diese Variablen bekommt der Shop-Server. Der Modellschlüssel gehört nicht dazu.
 SERVER_ENV = ("CATALOG_SOURCE", "CATALOG_PATH", "MONGODB_URI", "MONGODB_DATABASE", "MONGODB_COLLECTION")
 
@@ -588,7 +592,7 @@ async def run_order(order: str, llm: Llm, target, *, variant: str | None, mode: 
 
     target ist ein Ziel für den MCP-Client oder ein WebClient. Der Web-Kanal hat keine Variante und läuft nur im
     Modus model, weil das Programm sonst Daten über MCP nachladen müsste.
-    on_event(kind, data) meldet live "stage" (neuer Schritt), "policy" und "tool_call".
+    on_event(kind, data) meldet live "stage" (neuer Schritt), "policy" (das bisherige Protokoll) und "tool_call".
     max_seconds begrenzt den ganzen Lauf. Das Protokoll enthält dann alles bis zum Abbruch.
     """
     channel = "web" if isinstance(target, web.WebClient) else "mcp"
@@ -625,7 +629,7 @@ async def run_order(order: str, llm: Llm, target, *, variant: str | None, mode: 
             {"role": "system", "content": UNDERSTAND_PROMPT}, {"role": "user", "content": order}], rules.POLICY_SCHEMA)
         policy = rules.read_policy(run["policy_raw"], order)
         run["policy"] = policy.to_dict()
-        emit("policy", run["policy"])
+        emit("policy", run)
 
         # Die Rückfrage stellt das Programm, weil es den Aufpreis nicht berechnen kann. Im Modus model rechnet es nicht.
         if policy.clarification and mode != "model":
@@ -719,7 +723,10 @@ async def run_order(order: str, llm: Llm, target, *, variant: str | None, mode: 
 # Ausgabe
 # ---------------------------------------------------------------------------
 
-def policy_lines(policy: dict) -> list[str]:
+def policy_lines(run: dict) -> list[str]:
+    policy = run["policy"]
+    from_model = {item["criterion"] for item in run["policy_raw"].get("preferences") or []}
+
     def condition(data: dict) -> str:
         return rules.Condition(**data).text()
 
@@ -735,7 +742,8 @@ def policy_lines(policy: dict) -> list[str]:
     if policy["min_seller_rating"] is not None:
         hard.append(f"Händlerbewertung mindestens {rules.format_number(policy['min_seller_rating'])}")
     hard += [condition(item) for item in policy["required"]]
-    soft = [f"{rules.LABELS[name][0]} ({weight})" for name, weight in policy["preferences"]]
+    soft = [f"{rules.LABELS[name][0]} ({weight}{'' if name in from_model else ', vom Programm ergänzt'})"
+            for name, weight in policy["preferences"]]
     soft += [f"{condition(item)} ({weight})" for item, weight in policy["wishes"]]
     if policy.get("priority_order"):
         order = " → ".join(rules.LABELS[criterion][0] for criterion in policy["priority_order"])
@@ -752,7 +760,7 @@ def policy_lines(policy: dict) -> list[str]:
     lines = ["ERKANNTE VORGABEN", f"  Muss:      {'; '.join(hard) or 'keine (außer lieferbar)'}",
              f"  Vorlieben: {'; '.join(soft) or 'keine'}"]
     lines += [f"  Unklar:    {text}" for text in policy["ambiguities"]]
-    lines += [f"  Nicht prüfbar mit den Shopdaten: {text}" for text in policy["uncheckable"]]
+    lines += [f"  Nicht durch das Programm prüfbar: {text}" for text in policy["uncheckable"]]
     lines += [f"  Hinweis:   {text}" for text in policy["assumptions"]]
     return lines
 
@@ -820,9 +828,18 @@ def stage_line(data: dict) -> str:
     return f"  ({data['seconds']:>3.0f} s) {data['text']} …"
 
 
-def event_lines(kind: str, data: dict, show_offers: bool = False, channel: str = "mcp") -> list[str]:
+def detail_lines(build, run: dict) -> list[str]:
+    """Zeilen der Detailansicht. Ein Fehler darin darf einen laufenden Auftrag nicht abbrechen."""
+    try:
+        return build(run)
+    except Exception as error:
+        return ["", f"DETAILANSICHT NICHT MÖGLICH ({type(error).__name__}: {error}). Der Lauf ist davon nicht betroffen."]
+
+
+def event_lines(kind: str, data: dict, show_offers: bool = False, channel: str = "mcp", details: bool = False) -> list[str]:
     if kind == "policy":
-        return ["", *policy_lines(data), "", "GEÖFFNETE SEITEN" if channel == "web" else "MCP-AUFRUFE"]
+        assignment = ["", *detail_lines(trace.assignment_lines, data)] if details else []
+        return ["", *policy_lines(data), *assignment, "", "GEÖFFNETE SEITEN" if channel == "web" else "MCP-AUFRUFE"]
     if kind == "stage":
         return [stage_line(data)]
     return [tool_line(data), *(offer_lines(data) if show_offers else [])]
@@ -873,7 +890,7 @@ def result_lines(run: dict, shop_url: str) -> list[str]:
     elif status == RECOMMENDATION:
         lines.append(f"  {run['attempts'][-1]['decision']['offer_id']} (kommt in keiner Tool-Antwort vor)")
     if run["policy"]["uncheckable"] and status == RECOMMENDATION:
-        lines.append(f"  Unter Vorbehalt, nicht prüfbar: {'; '.join(run['policy']['uncheckable'])}")
+        lines.append(f"  Unter Vorbehalt, nicht durch das Programm prüfbar: {'; '.join(run['policy']['uncheckable'])}")
 
     fixed_tradeoff = run["policy"].get("delivery_day_value_cents") is not None or bool(run["policy"].get("rating_tradeoff"))
     source = {"model": "vom Modell formuliert", "code": "vom Programm formuliert"}[run["answer"]["source"]]
@@ -925,8 +942,8 @@ def footer(run: dict) -> str:
             f"insgesamt {total_tokens(run)} Token{computer}")
 
 
-def print_live(kind: str, data: dict, show_offers: bool = False, channel: str = "mcp") -> None:
-    print("\n".join(event_lines(kind, data, show_offers, channel)), flush=True)
+def print_live(kind: str, data: dict, show_offers: bool = False, channel: str = "mcp", details: bool = False) -> None:
+    print("\n".join(event_lines(kind, data, show_offers, channel, details)), flush=True)
 
 
 def recorded_events(run: dict) -> list[tuple[str, dict]]:
@@ -935,7 +952,7 @@ def recorded_events(run: dict) -> list[tuple[str, dict]]:
     if stages and stages[0]["stage"] == "verstehen":
         events.append(("stage", stages.pop(0)))
     if run["policy"]:
-        events.append(("policy", run["policy"]))
+        events.append(("policy", run))
     for number, call in enumerate(run["tool_calls"]):
         while stages and stages[0]["after_calls"] <= number:
             events.append(("stage", stages.pop(0)))
@@ -943,11 +960,25 @@ def recorded_events(run: dict) -> list[tuple[str, dict]]:
     return events + [("stage", item) for item in stages]
 
 
+def protocol_text(run: dict) -> str:
+    """Das Protokoll als JSON. Modell- und Werkzeugtexte stehen darin wörtlich, deshalb werden Zugangsdaten hier entfernt.
+
+    Der Agent schickt sie nie an das Modell. Das ist die zweite Sicherung, falls doch einmal ein Text sie enthält.
+    """
+    text = json.dumps(run, ensure_ascii=False, indent=2)
+    uri = os.environ.get("MONGODB_URI") or ""
+    password = re.search(r"//[^:/@]+:([^@]+)@", uri)
+    for secret in (os.environ.get("LLM_API_KEY"), uri, password and password[1]):
+        if secret and len(secret) >= 8:  # kürzere sind Platzhalter wie "ollama" und kämen auch in anderen Wörtern vor
+            text = text.replace(json.dumps(secret, ensure_ascii=False)[1:-1], "[entfernt]")
+    return text
+
+
 def save_run(run: dict, name: str = "lauf", folder: Path | None = None) -> Path:
     folder = folder or RUNS_DIR
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{datetime.now():%Y%m%d-%H%M%S-%f}_{re.sub(r'[^A-Za-z0-9_-]', '_', name)}.json"
-    path.write_text(json.dumps(run, ensure_ascii=False, indent=2), encoding="utf-8")
+    path.write_text(protocol_text(run), encoding="utf-8")
     return path
 
 
@@ -958,13 +989,13 @@ def shown_path(path: Path) -> Path:
         return path
 
 
-def replay(path: Path, shop_url: str, show_offers: bool = False) -> None:
+def replay(path: Path, shop_url: str, show_offers: bool = False, details: bool = False) -> None:
     run = json.loads(path.read_text(encoding="utf-8"))
     banner = f"*** AUFZEICHNUNG vom {run['started_at']}, KEIN LIVE-LAUF ***"
     print(banner, f"\nAUFTRAG: {run['order']}")
     for kind, data in recorded_events(run):
-        print_live(kind, data, show_offers, run_channel(run))
-    print("\n".join(result_lines(run, shop_url)), footer(run), f"\n{banner}", sep="\n")
+        print_live(kind, data, show_offers, run_channel(run), details)
+    print("\n".join([*result_lines(run, shop_url), *(detail_lines(trace.decision_lines, run) if details else [])]), footer(run), f"\n{banner}", sep="\n")
 
 
 # ---------------------------------------------------------------------------
@@ -992,6 +1023,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--replay", type=Path, help="gespeicherten Lauf anzeigen (kein Live-Lauf)")
     parser.add_argument("--show-offers", action="store_true",
                         help="unter jedem get_offers oder jeder Produktseite die Angebote zeigen (auch mit --replay)")
+    parser.add_argument("--details", action="store_true",
+                        help="zu jeder Vorgabe Textstelle, Datenfeld und Herkunft zeigen, dazu die Rechnung des Programms "
+                             "(auch mit --replay)")
     parser.add_argument("--runs-dir", type=Path, help=f"Ordner für die Laufprotokolle, Standard: {RUNS_DIR.name}/")
     parser.add_argument("--json", action="store_true", help="Laufprotokoll statt Text ausgeben")
     parser.add_argument("--shop-url", default=os.environ.get("SHOP_URL"),
@@ -1032,7 +1066,8 @@ async def execute(order: str, args: argparse.Namespace, name: str = "lauf", quie
     folder = args.runs_dir or RUNS_DIR
     folder.mkdir(parents=True, exist_ok=True)
     on_web = args.channel == "web"
-    printer = None if quiet else functools.partial(print_live, show_offers=args.show_offers, channel=args.channel)
+    printer = None if quiet else functools.partial(print_live, show_offers=args.show_offers, channel=args.channel,
+                                                     details=args.details)
     code = code_state()  # vor dem Lauf, damit eine Änderung währenddessen nicht dazuzählt
     # Das Log des Shop-Servers landet in einer Datei, damit die Vorführung lesbar bleibt.
     async with aclosing(Llm(LlmSettings.from_env(args.model))) as llm:
@@ -1051,9 +1086,9 @@ async def execute(order: str, args: argparse.Namespace, name: str = "lauf", quie
     run.update(extra or {})  # z. B. das Soll. Es kommt erst nach dem Lauf dazu, der Agent sieht es nie.
     path = save_run(run, name, folder)
     if args.json:
-        print(json.dumps(run, ensure_ascii=False, indent=2))
+        print(protocol_text(run))
     elif not quiet:
-        print("\n".join(result_lines(run, args.shop_url)), footer(run), f"Protokoll: {shown_path(path)}", sep="\n")
+        print("\n".join([*result_lines(run, args.shop_url), *(detail_lines(trace.decision_lines, run) if args.details else [])]), footer(run), f"Protokoll: {shown_path(path)}", sep="\n")
     return run
 
 
@@ -1093,7 +1128,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
         if args.replay:
-            replay(args.replay, args.shop_url, args.show_offers)
+            replay(args.replay, args.shop_url, args.show_offers, args.details)
             return 0
         if args.orders:
             return asyncio.run(execute_batch(args))

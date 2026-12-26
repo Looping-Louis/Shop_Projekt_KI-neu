@@ -34,7 +34,7 @@ dieselben Aufträge im Modus model. In der Spalte "Variante" steht für die Webs
 
 Nennt die Auftragsdatei die richtigen Vorgaben (expected_policy, siehe testsatz_formulierung.json), kommt die Tabelle
 "Formulierung" dazu. Sie ordnet jeden Fehler dem Verstehen, dem Übertragen ins Datenformat, dem Abrufen oder dem
-Auswählen zu. Darunter steht, welche Vorgaben des Modells abweichen.
+Auswählen zu. Darunter steht, welche Vorgaben des Modells abweichen und an welcher Stelle des Auftrags die Angabe steht.
 
 Gruppiert wird nach Modell, Temperatur, Datenquelle, MCP-Variante und Modus. Die Spalte
 "Ergebnisse" zeigt je Auftrag, wie oft welches Ergebnis kam ("PB-006-A1 ×3" heißt: in allen drei
@@ -63,6 +63,7 @@ from urllib.parse import urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import agent_policy as rules  # noqa: E402
+import agent_trace as trace  # noqa: E402
 import systeminfo  # noqa: E402
 from agent import (CODE_PATHS, ERROR, NO_MATCH, RECOMMENDATION, REJECTED, RUNS_DIR, code_state, delivered,  # noqa: E402
                    expected_outcomes, outcome, run_channel, total_tokens, unsupported_numbers)
@@ -517,6 +518,29 @@ def deviations(actual: dict, expected: dict) -> list[tuple[str, str]]:
     return found
 
 
+def order_passages(order: str, found: list[tuple[str, str]], actual: dict, expected: dict) -> str:
+    """Zu jeder Abweichung die Textstelle: bei fehlenden und falschen Vorgaben die richtige, bei zusätzlichen die passende.
+
+    Das Programm sucht sie im Auftrag (agent_trace.py). Sie zeigt, was missverstanden wurde, nicht warum.
+    """
+    names = {"product_name": "Modell", "brand": "Modell", "max_total_price_eur": "Höchstpreis", "max_delivery_days": "Lieferfrist",
+             "min_seller_rating": "Mindestbewertung", "delivery_day_value_cents": "Aufpreis je Werktag in Cent"}
+    places = {"kostenloser Versand": " / ".join(f"„{clause}“" for clause, _ in trace.split(order) if FREE_SHIPPING.search(clause))}
+    for item in [*trace.items(trace.model_policy(expected)), *trace.items(trace.model_policy(actual))]:
+        if item.kind == "Freitext":
+            continue
+        if item.field.startswith("preferences."):
+            name = "Rangfolge"
+        elif item.field in names:
+            name = names[item.field]
+        else:
+            label = rules.LABELS[item.field][0]
+            name = f"Wunsch {label}" if item.weight else f"{label} ({item.op})"
+        if clauses := [clause for clause, _ in trace.passages(item, order)]:
+            places.setdefault(name, " / ".join(f"„{clause}“" for clause in clauses))
+    return "; ".join(next((place for name, place in places.items() if place and text.startswith(name)), "keine gefunden") for _, text in found)
+
+
 def error_source(run: dict, accepted: list[str], expected_policy: dict) -> str:
     """Erste Stufe, an der ein Lauf vom richtigen Weg abweicht. Spätere Stufen können zusätzlich falsch sein."""
     if run["result"]["status"] == ERROR:
@@ -550,7 +574,8 @@ def wordings(runs: list[dict], orders: dict[str, dict]) -> list[str]:
               f"Fehler beim {FORMAT}", "Fehler beim Abrufen", "Fehler beim Auswählen", "techn. Fehler"]
     head = ["Modell", "Temp.", "Daten", "Variante", "Modus", "Formulierung", "Läufe", "richtig", *stages]
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
-    details = ["| Auftrag | Formulierung | Protokoll | abweichende Vorgaben | Ergebnis |", "|" + "---|" * 5]
+    details = ["| Auftrag | Formulierung | Protokoll | abweichende Vorgaben | Textstelle im Auftrag | Ergebnis |",
+               "|" + "---|" * 6]
     for key, group in sorted(groups.items(), key=lambda entry: (entry[0][:-1], entry[0][-1] != ORIGINAL_WORDING, entry[0][-1])):
         counts: Counter = Counter()
         for run, item in sorted(group, key=lambda pair: (pair[0]["order_id"], pair[0]["file"])):
@@ -559,6 +584,7 @@ def wordings(runs: list[dict], orders: dict[str, dict]) -> list[str]:
             if run.get("policy_raw") and (found := deviations(run["policy_raw"], item["expected_policy"])):
                 details.append(f"| {run['order_id']} | {item['formulierung']} | {run['file']} | "
                                f"{'; '.join(f'{text} ({stage})' for stage, text in found).replace('|', '/')} | "
+                               f"{order_passages(item['order'], found, run['policy_raw'], item['expected_policy']).replace('|', '/')} | "
                                f"{outcome(run)} ({'richtig' if outcome(run) in accepted else 'falsch'}) |")
         cells = [*key, len(group), f"{counts[stages[0]] + counts[stages[1]]} von {len(group)}",
                  *(counts[stage] for stage in stages)]

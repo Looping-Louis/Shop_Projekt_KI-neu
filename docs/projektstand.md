@@ -1,6 +1,6 @@
 # Projektstand gegen die Anforderungen
 
-Stand: 25.12.2026. Grundlage sind die Projektbeschreibung (Thema 1), die Folien der Themenvorstellung und die Antwort von Prof. Nanopoulos auf die Fragen des Teams.
+Stand: 26.12.2026. Grundlage sind die Projektbeschreibung (Thema 1), die Folien der Themenvorstellung und die Antwort von Prof. Nanopoulos auf die Fragen des Teams.
 
 **Kurz:** Prototyp und Versuchsaufbau sind fertig und technisch geprüft. Die Untersuchung selbst fehlt noch: Von 462 geplanten Läufen ist keiner gemacht. Damit fehlen auch Bericht, Reflexion und Präsentation.
 
@@ -22,6 +22,7 @@ Stand: 25.12.2026. Grundlage sind die Projektbeschreibung (Thema 1), die Folien 
 | Agent nutzt nur die Schnittstelle, nie die Datenbank | ja | ja, eigener Test | [agent.py](../agent.py), [test_agent.py](../tests/test_agent.py) |
 | Empfehlung mit Begründung oder „kein passendes Angebot“ | ja | ja | [agent.md](agent.md) |
 | Sprachmodell per Konfiguration austauschbar | ja, Qwen, Llama, `gpt-6-luna` | Qwen und Llama live in der Entwicklungsphase. **Luna noch nie live** | [agent.md](agent.md#konfiguration) |
+| Nachvollziehbar zeigen, was der Agent tut (E-Mail) | ja, Tool-Aufrufe und Empfehlung immer, Textstellen, Herkunft und Rechnung mit `--details` | ja, an allen Aufträgen und Aufzeichnungen | [agent.md](agent.md#detailansicht), [test_trace.py](../tests/test_trace.py) |
 | Harte Bedingungen und gewichtete Vorlieben | ja | ja | [agent.md](agent.md#bewertungsregeln) |
 | Mindestens 20 Aufträge, vorab festgelegt, vier Auftragsarten, Soll berechnet | ja, 20 | ja | [testsatz.json](../testsatz.json) |
 | Jeder Auftrag läuft mehrfach | Werkzeug fertig, drei Wiederholungen | ja | [messreihen.py](../scripts/messreihen.py) |
@@ -60,13 +61,11 @@ Läufe aus der [Entwicklungsphase](vorstudien.md) ersetzen keine dieser Reihen.
 | Lücke | Bewertung | Vorgehen |
 |---|---|---|
 | Kostenloser Versand wird vom Programm nicht geprüft | **nicht vorher beheben.** § 2.4 verlangt, übersehene Versandkosten als Fehler zu erkennen. Das ist abgedeckt: Der Gesamtpreis enthält immer den Versand. „Nur kostenloser Versand“ ist etwas anderes und kommt in einem von 20 Aufträgen vor (T10). Dort wäre das Soll auch ohne diese Vorgabe dasselbe. Ein eigenes Feld würde Prompt und Schema für alle Aufträge ändern | als Grenze im Bericht nennen. Die Auswertung von V6 prüft, ob das Modell die Vorgabe erkannt hat |
-| Die Ausgabe nennt diese Vorgabe „Nicht prüfbar mit den Shopdaten“ | ungenau, ohne Einfluss auf Ergebnisse | in der Demo T10 nicht zeigen |
 | Luna lief noch nie live | **vor V1 klären**, vor allem ob `temperature=0` angenommen wird | erster Lauf mit `--limit 1`, nach Freigabe |
 | Regeln im Programm entstanden teils mit Blick auf den Testsatz | nicht heilbar, ohne den Testsatz zu ersetzen | als Grenze nennen ([Aussagegrenzen](versuchsplan.md#aussagegrenzen-für-alle-reihen)) |
 | Das Programm liest den Auftragstext nur auf Deutsch | bekannt, betrifft `code` und `model+code` | V6 läuft im Modus `model` |
 | A und B unterscheiden sich in vier Punkten zugleich | reicht für die Anforderung „mindestens zwei Varianten“ | Aussage auf das Bündel beschränken |
 | MCP-Server schreibt Aufrufe nicht selbst mit (Tipp im Begleitmaterial 1.5) | nicht nötig. Der Agent protokolliert jeden Aufruf mit Argumenten und Antwort | – |
-
 | Windows wurde nie praktisch geprüft | **vor dem Hardwarevergleich klären** | Tests und `messreihen.py hardware --load` auf jedem Rechner ([Anleitung](hardware.md#durchführen)) |
 | Scheitert in `code` erst die Begründung, geht der Kunde leer aus | bekannt. Die Entscheidung steht im Protokoll und wird getrennt ausgewertet | als Empfehlung für den Betrieb nennen |
 

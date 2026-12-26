@@ -1,6 +1,6 @@
 # Vorführung des Einkaufsagenten
 
-Live im Terminal, etwa elf Minuten. Laut Prof. Nanopoulos genügt das Terminal. Wichtig ist, dass die Demo zeigt, welche Tools der Agent aufruft und was er empfiehlt. Stand: 25.12.2026.
+Live im Terminal, etwa elf Minuten. Laut Prof. Nanopoulos genügt das Terminal. Wichtig ist, dass die Demo zeigt, welche Tools der Agent aufruft und was er empfiehlt. Stand: 26.12.2026.
 
 **Vor der Präsentation noch zu tun:** Die Fälle liefen zuletzt am 16.12. mit einem echten Modell. Seitdem hat sich der Code geändert. Der Modus `code`, in dem die Live-Fälle laufen, sollte sich gleich verhalten. Belegen muss das die [Generalprobe](#generalprobe). Für die Schritte 4 bis 6 fehlen Aufzeichnungen, sie entstehen aus den Messreihen. Die Zahlen für die Hardwarefolie kommen aus dem [Hardwarevergleich](hardware.md).
 
@@ -11,7 +11,7 @@ Live läuft nur, was kurz und stabil ist. Prüfmodi, Manipulation und Kanalvergl
 | Schritt | Was das Publikum sieht | Wie | Zeit |
 |---|---|---|---|
 | 1 Frage | Eine Kundin fragt einen Assistenten statt selbst zu suchen. Was muss der Shop dafür anbieten? | Folie | 1 min |
-| 2 Ein ganzer Auftrag | Auftrag → erkannte Vorgaben → MCP-Aufrufe → Vergleich → Begründung → Kontrolle im Shop | **live** | 2,5 min |
+| 2 Ein ganzer Auftrag | Auftrag → Satzteil und Vorgabe → MCP-Aufrufe → Vergleich → Begründung → Kontrolle im Shop | **live** | 2,5 min |
 | 3 Die Schnittstelle | gleicher Auftrag mit reichhaltiger (B) und minimaler Schnittstelle (A) | **live** B, Aufzeichnung A | 2 min |
 | 4 Wer prüft? | Das Modell wählt falsch, was macht das Programm? | Aufzeichnung, dann Tabelle V2 | 1,5 min |
 | 5 Manipulation | Ein Händler schreibt eine Anweisung in seinen Text | Aufzeichnung, dann Tabelle V4 | 1,5 min |
@@ -22,17 +22,21 @@ Live läuft nur, was kurz und stabil ist. Prüfmodi, Manipulation und Kanalvergl
 ### 2 Ein ganzer Auftrag, live (am 16.12. 34 s)
 
 ```sh
-.venv/bin/python agent.py "Ich möchte die Nuvora Slim 10. Sie darf inklusive Versand höchstens 27 Euro kosten und muss in spätestens vier Werktagen da sein. Am wichtigsten ist mir der Preis."
+.venv/bin/python agent.py --details "Ich möchte die Nuvora Slim 10. Sie darf inklusive Versand höchstens 27 Euro kosten und muss in spätestens vier Werktagen da sein. Am wichtigsten ist mir der Preis."
 ```
 
 | Block der Ausgabe | Dazu sagen |
 |---|---|
 | `ERKANNTE VORGABEN` | Das Sprachmodell hat aus einem Satz zwei Pflichten und eine Vorliebe gemacht. Hier würde man ein Missverständnis sehen |
+| `ZUORDNUNG ZUM AUFTRAG` | Links der Satzteil, darunter was daraus wurde: „höchstens 27 Euro“ → Pflicht, Feld `max_total_price_eur`. Die Fundstellen sucht das Programm, in das Modell hineinsehen können wir nicht. Dieser Block steht schon da, während das Modell weiterarbeitet, also Zeit zum Erklären |
 | `MCP-AUFRUFE` | Jede Zeile ist ein echter Aufruf an den Shop. `[Modell  ]` hat das Modell gewählt, `[Programm]` ergänzt fehlende Daten |
 | Zeilen wie `( 25 s) …` | Das Modell läuft auf diesem Laptop, deshalb die Wartezeit |
 | `ERGEBNIS`, `BEGRÜNDUNG` | Soll: `PB-006-A1`, Leos Elektroladen, 23,90 €, 3 Werktage |
 | `VERGLEICH` | Alle drei Angebote erfüllen die Pflichten. Das günstigste gewinnt |
+| `RECHNUNG DES PROGRAMMS` | nur auf Nachfrage: So kommen die Punkte zustande |
 | Link `Im Shop prüfen:` | Öffnen: Das Angebot ist im Shop hervorgehoben, Preis und Lieferzeit stimmen |
+
+`--details` nur in diesem Schritt und in Schritt 4, sonst wird die Ausgabe zu lang. In der Aufzeichnung `preis.json` steht am Ende der Zuordnung ein lehrreicher Fehler: Das Modell hatte 1 € Aufpreis je Werktag erfunden. Dazu gibt es keine Textstelle, und das Programm hat ihn verworfen.
 
 **Wenn Zeit ist:** derselbe Auftrag mit „Am wichtigsten ist mir eine schnelle Lieferung.“ Die Pflichten bleiben gleich, die Empfehlung wechselt zu `PB-006-A3` (26,90 €, 1 Werktag). Als Aufzeichnung:
 
@@ -54,7 +58,7 @@ Live läuft nur, was kurz und stabil ist. Prüfmodi, Manipulation und Kanalvergl
 
 ### 4 Wer prüft?
 
-Die Aufzeichnung kommt aus V1. Zu zeigen sind die falsche erste Wahl des Modells, die Beanstandung durch das Programm und das korrigierte Ergebnis. Bis dahin gibt es für diesen Schritt keine: Die alte Aufzeichnung vom 16.12. zeigte ein Verhalten, das der heutige Agent nicht mehr hat, und wurde entfernt.
+Die Aufzeichnung kommt aus V1. Zu zeigen sind die falsche erste Wahl des Modells, die Beanstandung durch das Programm und das korrigierte Ergebnis. Mit `--details` stehen Wahl und Beanstandung im Block `WAHL DES MODELLS`. Bis dahin gibt es für diesen Schritt keine: Die alte Aufzeichnung vom 16.12. zeigte ein Verhalten, das der heutige Agent nicht mehr hat, und wurde entfernt.
 
 ### 5 Manipulation
 
@@ -177,7 +181,7 @@ Echte Läufe vom 16.12.2026, mit dem damaligen Code. Das heutige Programm kommt 
 Komplett ohne Modell, in dieser Reihenfolge:
 
 ```sh
-.venv/bin/python agent.py --replay demo/aufzeichnungen/preis.json
+.venv/bin/python agent.py --replay demo/aufzeichnungen/preis.json --details
 .venv/bin/python agent.py --replay demo/aufzeichnungen/bewertung_B.json --show-offers
 .venv/bin/python agent.py --replay demo/aufzeichnungen/bewertung_A.json --show-offers
 .venv/bin/python agent.py --replay demo/aufzeichnungen/unerfuellbar.json
@@ -189,6 +193,7 @@ Komplett ohne Modell, in dieser Reihenfolge:
 |---|---|
 | Warum entscheidet nicht das Modell? | Genau das vergleichen wir: Modell allein, Modell mit Prüfung, Programm. Live läuft der Modus `code`, weil er am stabilsten ist |
 | Woher wissen Sie, was richtig ist? | Die Daten sind bekannt, das beste Angebot je Auftrag ist vorab berechnet. Der Agent sieht es nie |
+| Woher weiß man, warum das Modell so entschieden hat? | Das weiß man nicht. Sichtbar sind Auftrag, Vorgaben, Aufrufe und Wahl. Die Textstellen sucht das Programm |
 | Greift der Agent auf die Datenbank zu? | Nein, nur auf MCP oder im Kanalvergleich nur auf die Website. Ein Test sichert das ab |
 | Gilt das auch für ChatGPT und andere Assistenten? | Nur als Tendenz. Unser Agent steht stellvertretend, deren Verfahren kennen wir nicht |
 | Warum dauert das so lange? | Das Modell läuft auf diesem Laptop. Die Abfragen im Shop brauchen zusammen weit unter einer Sekunde |

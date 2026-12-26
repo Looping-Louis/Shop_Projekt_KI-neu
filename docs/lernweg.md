@@ -176,6 +176,14 @@ Entscheidungen stehen ausführlich in [agent.md](agent.md), Erfahrungen mit echt
 - **Auch die Messsteuerung gehört zum Versuch.** Der Codestand umfasste zuerst nur den Agenten. Einstellungen, Reihenfolge und Zeitgrenzen stehen aber in einem Skript. Sein Stand ist jetzt in jedem Protokoll. Die Rundenzahl liegt dafür in einer eigenen Datei, sonst hätte ihr Eintrag wie eine Änderung der Messung ausgesehen.
 - **Zwei Aufträge sind keine Runde.** Die Kalibrierung sollte erst mit zwei Aufträgen auskommen. Deren Mittel passte zufällig gut, aber die Aufträge dauern sehr verschieden lang. Eine ganze Runde braucht keine Hochrechnung.
 
+## Nachvollziehbarkeit am 26.12.2026
+
+- **Das Protokoll zeigte mehr, als die Ausgabe verriet.** Das Programm hatte Vorlieben ergänzt oder still ersetzt, und in der Anzeige sah das aus wie vom Modell erkannt. Ein Vergleich der beiden gespeicherten Fassungen macht jede Änderung sichtbar.
+- **Das Modell nach seinen Gründen zu fragen, wäre einfacher gewesen und schlechter.** Es hätte Prompt und Verhalten verändert, und die Antwort wäre eine Selbstauskunft. Eine Textsuche durch das Programm kann weniger, ist aber wiederholbar und sagt, wenn sie nichts findet.
+- **Zwei Vorgaben ohne Textstelle waren die interessantesten.** In alten Protokollen hatte das Modell bei T08 einen Aufpreis erfunden und bei T07 aus „Mini 5“ eine Kapazität von 5.000 mAh gemacht.
+- **Eine Fundstelle ist kein Verständnis.** „Keine schwarze Powerbank“ enthält „schwarze“. Deshalb warnt die Ansicht bei Verneinung, ähnlichen Merkmalen und mehreren Stellen.
+- **Was nicht gespeichert ist, ist weg.** Bei ungültigem JSON stand nur die Fehlerart im Protokoll und nicht die Antwort. Das musste vor der ersten Messung hinein, alles andere lässt sich nachträglich berechnen.
+
 # Testsatz, Regeln und Modelle
 
 Zusammengestellt aus Commits und Änderungen. **Ergänzen sollten die Beteiligten:** Wie entstanden die Aufträge, was fiel beim Auswerten auf?

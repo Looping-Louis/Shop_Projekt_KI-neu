@@ -16,6 +16,7 @@ Der Agent nimmt einen Kaufauftrag in natürlicher Sprache entgegen, fragt den Sh
 |---|---|
 | [agent.py](../agent.py) | Ablauf, MCP-Client, Prompts, Ausgabe, Laufprotokoll |
 | [agent_policy.py](../agent_policy.py) | Vorgaben, Prüfung, Rangfolge. Ohne Modell und MCP testbar |
+| [agent_trace.py](../agent_trace.py) | [Detailansicht](#detailansicht) zu einem Lauf. Liest nur das Protokoll |
 | [agent_llm.py](../agent_llm.py) | Anbindung des Sprachmodells |
 | [systeminfo.py](../systeminfo.py) | Hardware und Verteilung des Modells auf CPU und GPU |
 | [agent_web.py](../agent_web.py) | Web-Kanal: Werkzeug `open_page` und Umwandlung von Webseiten in Text |
@@ -23,6 +24,33 @@ Der Agent nimmt einen Kaufauftrag in natürlicher Sprache entgegen, fragt den Sh
 **Shopdaten kommen nur über MCP.** Einzige Ausnahme ist der [Web-Kanal](#web-kanal) für den Kanalvergleich, dort kommen sie nur von der Website. Der Agent importiert nichts aus `catalog.py`, `mcp_tools.py`, `mcp_server.py` oder `app.py`, ein Test sichert das ab. Wie Website, MCP-Server und Agent an ihre Daten kommen, steht in [projektstand.md](projektstand.md#datenwege-und-katalogzugriff).
 
 **Was die Ausgabe zeigt.** Erst die erkannten Vorgaben (Muss, Vorlieben). Dann jeden MCP-Aufruf mit Argumenten, Ergebnis und Aufrufer (Modell oder Programm). Zwischen den Aufrufen steht, welcher Schritt gerade läuft und seit wie vielen Sekunden, zum Beispiel „( 25 s) Modell formuliert die Begründung …“. Am Ende kommen Ergebnis, Begründung, Rangliste und ausgeschlossene Angebote mit Grund. Mit `--show-offers` steht unter jedem `get_offers` eine Tabelle der gelieferten Angebote. Daran sieht man den Unterschied zwischen A und B direkt am Aufruf: Gesamtpreis, Sortierung, Filter.
+
+## Detailansicht
+
+`--details` zeigt den Weg vom Auftrag zur Empfehlung, live oder für jeden gespeicherten Lauf:
+
+```sh
+.venv/bin/python agent.py --replay demo/aufzeichnungen/preis.json --details
+```
+
+| Block | Inhalt |
+|---|---|
+| `ZUORDNUNG ZUM AUFTRAG` | je Vorgabe die Textstelle, die Einordnung als Pflicht oder Vorliebe, Datenfeld, Wert und Herkunft |
+| `WAHL DES MODELLS` | in den Modellmodi jede Wahl und was das Programm beanstandet hat |
+| `RECHNUNG DES PROGRAMMS` | woraus sich Punkte, Vergleichswert oder Reihenfolge jedes Angebots ergeben |
+| `VERWORFENER BEGRÜNDUNGSTEXT`, `LETZTE ANTWORT DES MODELLS` | nur wenn das Programm einen Text verworfen hat oder der Lauf gescheitert ist |
+
+**Textstellen sind Fundstellen, keine Gründe.** Das Programm sucht Zahl mit Einheit, Name, Farbe oder Stichwort im Auftrag, auf Deutsch und Englisch. Eine Fundstelle zeigt, wo die Angabe steht. Ob das Modell sie dort gelesen und richtig verstanden hat, zeigt sie nicht. Warum das Modell etwas einordnet oder ein Tool aufruft, steht in keinem Protokoll.
+
+- **Zweifel stehen dabei.** „Bitte lesen“ erscheint bei mehreren Fundstellen, Verneinung oder „egal“, vertauschter Ober- und Untergrenze, einem ähnlichen Merkmal (Watt kabellos statt über USB-C) oder wenn nur der Wert dasteht. Fehlt der Hinweis, ist die Zuordnung trotzdem nicht bewiesen.
+- **Nichts gefunden** heißt: erfunden, abgeleitet oder anders formuliert, als die Suche es kennt.
+- **`Keiner Vorgabe zugeordnet`** nennt Zahlen mit Einheit, die in keiner Vorgabe vorkommen. Sie können überlesen, widersprüchlich („höchstens 30 €, notfalls 35 €“) oder unwichtig sein.
+
+**Herkunft** ergibt sich aus dem Vergleich von `policy_raw` und `policy`: vom Modell, vom Programm ergänzt, geändert, ersetzt oder verworfen. So werden auch Änderungen sichtbar, zu denen es keinen Hinweis gibt. Im Modus `model` haben sie keinen Einfluss auf die Wahl, das steht dann dabei.
+
+**Die Rechnung ist keine zweite Bewertung.** Sie ruft dieselben Funktionen aus `agent_policy.py` auf, die den Lauf entschieden haben, und vergleicht Werte und Reihenfolge mit dem Protokoll. Weicht etwas ab, erscheint ein Hinweis statt der Rechnung.
+
+**Aufwand:** Prompts und Modelleingaben sind mit und ohne `--details` gleich, zusätzliche Anfragen oder Token gibt es nicht. Das Protokoll enthält immer zusätzlich den Wortlaut der Modellantworten, bei den Aufzeichnungen geschätzt 1 bis 4 KB je Lauf. Das Schreiben eines Protokolls dauerte auf dem Entwicklungsrechner höchstens etwa 1 ms und die Detailansicht unter 1 ms, neben Antwortzeiten des Modells von vielen Sekunden. Beides liegt außerhalb der gemessenen Laufzeit, nur bei einem Live-Lauf mit `--details` zählt die Zuordnung mit. Die Messreihen laufen ohne `--details`.
 
 ## Entscheidungen
 
@@ -105,18 +133,20 @@ Jeder Lauf ergibt eine eigene Datei in `laeufe/` oder im Ordner von `--runs-dir`
 | `model_memory`, `model_backend` | Größe des Modells und Anteil im Grafikspeicher nach dem Lauf, daraus abgeleitetes Backend ([hardware.md](hardware.md#was-protokolliert-wird)) |
 | `settings.data` | seit 16.12.2026: MCP-Ziel (`stdio` oder URL) oder `website`, dazu `catalog_source` und `catalog_path`, soweit bekannt. Nie die `MONGODB_URI` |
 | `stages` | seit 16.12.2026: Schritte mit Startzeit in Sekunden, z. B. wann das Modell mit der Begründung begann |
-| `policy_raw`, `policy` | Vorgaben wie vom Modell geliefert und nach der Prüfung |
+| `policy_raw`, `policy` | Vorgaben wie vom Modell geliefert und nach der Prüfung. Grundlage der [Detailansicht](#detailansicht) |
 | `tool_calls` | alle MCP-Aufrufe oder geöffneten Seiten mit Argumenten, Antwort, Dauer und `caller` (`model` oder `code`) |
 | `evaluation` | Rangfolge und Ausschlussgründe, wenn das Programm die Angebote vergleicht |
 | `attempts` | Modellmodi: jede Wahl des Modells mit gefundenen Problemen |
 | `decision` | feststehendes Ergebnis als Angebots-ID oder Status. Bleibt stehen, wenn danach erst die Begründung scheitert. `null`: keine Entscheidung |
 | `result` | `status` (`empfehlung`, `kein_passendes_angebot`, `rueckfrage`, `pruefung_nicht_bestanden`, `technischer_fehler`) und Angebot |
 | `answer` | Begründung, `source` (`model` oder `code`), verworfene Texte |
-| `llm_calls` | Dauer, Tokenzahl und antwortendes Modell je Anfrage. Bei einer gescheiterten Anfrage steht der Grund in `finish_reason`, die Tokenzahl ist leer |
+| `llm_calls` | Dauer, Tokenzahl und antwortendes Modell je Anfrage. Bei einer gescheiterten Anfrage steht der Grund in `finish_reason`, die Tokenzahl ist leer. Seit 26.12.2026 auch der Wortlaut der Antwort (`text`), damit sich ungültiges JSON und abgeschnittene Antworten nachträglich klären lassen |
 | `seconds`, `wall_seconds` | Rechenzeit und vergangene Uhrzeit. Ist die Uhrzeit deutlich länger, war der Rechner im Ruhezustand |
 | `error` | Stelle, Meldung und Art (`kind`): `zeitlimit`, `abgeschnitten`, `ungueltiges_json`, `ausfall`, `abgebrochen` (Zeitgrenze der Reihe) oder `sonstiges`. `outage`: Modell oder Shop war nicht erreichbar |
 
-`code` ist der letzte Commit, der Agent, Shop, Kataloge, Auftragsdateien oder `requirements.txt` geändert hat. Commits, die nur Dokumentation, Tests, Skripte oder Protokolle betreffen, ändern den Wert nicht. `code_changed` zeigt nicht committete Änderungen an diesen Dateien.
+**Zugangsdaten** schickt der Agent nie an das Modell, sie können also nicht in dessen Antwort stehen. Als zweite Sicherung ersetzt er `LLM_API_KEY`, `MONGODB_URI` und das Passwort darin vor dem Speichern durch `[entfernt]`. Fehlertexte des Anbieters landen nicht in `text`. Was jemand selbst in den Auftrag schreibt, zum Beispiel einen Namen, steht dagegen im Protokoll.
+
+`code` ist der letzte Commit, der Agent, Shop, Kataloge, Auftragsdateien oder `requirements.txt` geändert hat. Commits, die nur Dokumentation, Tests, Skripte, Protokolle oder die Detailansicht betreffen, ändern den Wert nicht. `code_changed` zeigt nicht committete Änderungen an diesen Dateien.
 
 Die Terminalzeile je Testfall zeigt bei einer Empfehlung die Angebots-ID und den Händler.
 
@@ -175,13 +205,13 @@ Der Agent übergibt die Shop-Funktionen als `tools` an Chat Completions und füh
 
 ## Grenzen
 
-- **Ausgelassene Wünsche bemerkt das Programm nicht.** Es warnt bei erfundenen Zahlen, aber nicht, wenn das Modell einen Teil des Auftrags überliest. Beispiel: Aus „am liebsten unter 200 Gramm“ wird nur „leicht“, aus „vom gut bewerteten Händler“ wird bei Qwen nichts. Deshalb zeigt die Ausgabe die erkannten Vorgaben vor dem Ergebnis.
+- **Ausgelassene Wünsche bemerkt das Programm nicht.** Es warnt bei erfundenen Zahlen, aber nicht, wenn das Modell einen Teil des Auftrags überliest. Beispiel: Aus „am liebsten unter 200 Gramm“ wird nur „leicht“, aus „vom gut bewerteten Händler“ wird bei Qwen nichts. Deshalb zeigt die Ausgabe die erkannten Vorgaben vor dem Ergebnis. Mit `--details` fallen übersehene Zahlen auf, übersehene Wünsche ohne Zahl nicht.
 - **Erfundene Vorgaben werden nicht entfernt.** Eine Zahl, die nicht im Auftrag steht, erzeugt einen Hinweis, gilt aber trotzdem. Bei erfundenen Farben oder Ausstattungen gibt es keinen Hinweis.
 - **Die Textprüfung ist nicht vollständig.** Eine richtige Zahl beim falschen Angebot fällt nicht auf. Die Werte über der Begründung kommen deshalb immer direkt aus der Tool-Antwort.
 - **Kontextgröße.** Schon bei 12 Produkten füllten einzelne Aufträge in der Entwicklungsphase einen großen Teil der 16.384 Token. Ein deutlich größerer Katalog braucht mehr Kontext oder eine engere Suche. Außerdem liefert `search_products` höchstens 50 Produkte, ohne die Angabe `max_results` sogar nur 10. Die Antwort sagt nicht, dass Treffer weggelassen wurden. Ein Feld mit der Gesamtzahl würde helfen. Es wurde nicht ergänzt, weil es die Schnittstelle vor den Messreihen verändert hätte.
 - **Texte von Händlern erreichen das Modell ungefiltert.** Gegen eingeschleuste Anweisungen sind eine Zeile im Prompt und in `model+code` die Prüfung durch das Programm vorgesehen. Im Modus `model` gibt es keine Prüfung. V4 soll messen, was die Prüfung bringt. Die Wirkung der Prompt-Zeile lässt sich damit nicht bestimmen, weil sie immer aktiv ist ([versuchsplan.md](versuchsplan.md#v4-manipulation)).
 - **Das Programm liest den Auftragstext nur auf Deutsch.** Aufpreis, Rangfolge bei Gleichstand und Farbe vor dem Wort „Powerbank“ erkennt es an festen deutschen Mustern. Auf Englisch oder anders formuliert greifen sie teilweise nicht. Beim englischen Auftrag T14 verwirft es in `code` und `model+code` sogar einen Aufpreis, den das Modell richtig erkannt hat. Der Modus `model` ist nicht betroffen, deshalb läuft die Versuchsreihe zur Formulierung dort ([versuchsplan.md](versuchsplan.md#v6-formulierung-der-aufträge)).
-- **Kostenloser Versand hat kein eigenes Feld in den Vorgaben.** Die Versandkosten stehen bei jedem Angebot im Katalog, prüfbar wäre die Anforderung also. Das Schema für die Vorgaben kennt sie aber nicht, deshalb landet sie als Freitext in `uncheckable_requirements`. In `code` und `model+code` prüft das Programm sie nicht. Die Ausgabe „Nicht prüfbar mit den Shopdaten“ ist hier ungenau, gemeint ist: nicht durch das Programm prüfbar. Betroffen ist im Testsatz T10, das Soll ändert sich dadurch nicht.
+- **Kostenloser Versand hat kein eigenes Feld in den Vorgaben.** Die Versandkosten stehen bei jedem Angebot im Katalog, prüfbar wäre die Anforderung also. Das Schema für die Vorgaben kennt sie aber nicht, deshalb landet sie als Freitext in `uncheckable_requirements`. In `code` und `model+code` prüft das Programm sie nicht. Die Ausgabe nennt sie „Nicht durch das Programm prüfbar“. Betroffen ist im Testsatz T10, das Soll ändert sich dadurch nicht.
 - **Fester Aufpreis mit eigener Gleichstandsregel.** Eine Regel wie „1 € je Werktag früher, bei Gleichstand die schnellere Lieferung“ liest das Programm nicht aus dem Auftrag. Erkennt das Modell sie als weitere Vorliebe, zählt sie, aber nicht für Gesamtpreis und Lieferzeit, wenn diese schon im Aufpreis stecken. Sonst gelten in `model+code` alle Angebote mit gleichem Vergleichswert als richtig, auch das nach der Regel schlechtere, und in `code` gewinnt der niedrigere Gesamtpreis. Im Testsatz kommt diese Kombination nicht vor.
 - **Scheitert in `code` erst die Begründung, bekommt der Kunde keine Empfehlung**, obwohl das Angebot feststeht. Die Ausgabe nennt es nur in der Fehlermeldung. Für den Betrieb wäre ein Ersatztext vom Programm sinnvoll. Im Projekt bleibt es so, damit ein unvollständiger Auftrag nicht als Erfolg zählt.
 - **Fehlende Verfügbarkeit gilt als lieferbar**, wenn eine Lieferzeit bekannt ist. Das ist eine Annahme aus der Zeit, als der Atlas-Katalog keine Verfügbarkeit kannte. Heute hat jedes Angebot die Angabe.

@@ -58,7 +58,7 @@ Atlas bleibt außen vor. Dort kann das Team die Daten ändern, die lokale Datei 
 | Messsteuerung | `scripts/messreihen.py`, `scripts/demo_check.py`. Dort stehen Einstellungen, Reihenfolge und Zeitgrenzen | `series.control` in jedem Protokoll | nein, das Skript hält an |
 | Versuchskonfiguration | Reihe, Wiederholungen, alle Einstellungen | `series` und `settings` in jedem Protokoll, verglichen mit dem Soll | nein |
 | Rundenzahl des Hardwarevergleichs | `ergebnisse/hardware/runden.json` | `series.rounds`, die Datei muss committet sein | einmal, nach der Kalibrierung. V1 bis V6 sind davon nicht betroffen |
-| Auswertung | `scripts/auswertung.py` | Zeile „Ausgewertet mit Stand …“ über den Tabellen | ja. Sie ändert keine Läufe und lässt sich auf alle Protokolle neu anwenden |
+| Auswertung und Detailansicht | `scripts/auswertung.py`, `agent_trace.py` | Zeile „Ausgewertet mit Stand …“ über den Tabellen | ja. Beide lesen nur Protokolle und lassen sich auf alle neu anwenden |
 
 Wird die Auswertung nach den ersten Ergebnissen geändert, alle Tabellen neu erzeugen und die Änderung im Bericht nennen. Tabellen im Bericht nur mit committetem Stand erzeugen.
 
@@ -275,7 +275,7 @@ Frage: Findet der Agent dasselbe Angebot, wenn Kunden denselben Wunsch umgangssp
 | Fehler beim Auswählen | Vorgaben richtig und Soll-Angebot abgerufen, aber falsch gewählt |
 | techn. Fehler | kein Ergebnis |
 
-Darunter listet die Auswertung jede abweichende Vorgabe mit Stufe und Protokoll auf, zum Beispiel „Lieferfrist fehlt (Verstehen)“.
+Darunter listet die Auswertung jede abweichende Vorgabe mit Stufe, Protokoll und Textstelle auf, zum Beispiel „Lieferfrist fehlt (Verstehen)“ mit „das in spätestens drei Werktagen da ist“. Die Stelle sucht das Programm. Sie zeigt, welche Formulierung betroffen ist, und beweist nicht, dass die Formulierung die Ursache war. Dafür zählt der Vergleich mit den anderen Fassungen.
 
 **Verstehen und Übertragen** sind zwei verschiedene Leistungen des Modells:
 
@@ -388,6 +388,24 @@ Der Befehl wählt die Ordner samt Vergleichsläufen aus und gibt Markdown-Tabell
 | V4 | „Manipulation“ und die Leseliste der Begründungen |
 | V5 | „Kanalvergleich“ |
 | V6 | „Formulierung“ und die Liste abweichender Vorgaben. Die übrigen Tabellen mischen die drei Fassungen |
+
+### Einzelne Läufe nachlesen
+
+Kein Lauf muss dafür wiederholt werden. Die Liste der auffälligen Läufe nennt die Datei, die Detailansicht zeigt den ganzen Weg:
+
+```sh
+.venv/bin/python agent.py --replay ergebnisse/qwen3.5-9b/v2-model/<Datei>.json --details --show-offers
+```
+
+| Frage | Block der Ausgabe |
+|---|---|
+| Richtig verstanden? | `ZUORDNUNG ZUM AUFTRAG`: keine Textstelle, „Bitte lesen“ oder nicht zugeordnete Zahlen |
+| Hat das Programm eingegriffen? | Herkunft jeder Vorgabe, `WAHL DES MODELLS` |
+| Fehlten Daten? | `MCP-AUFRUFE` mit Angebotstabelle |
+| Falsch bewertet? | `VERGLEICH`, `RECHNUNG DES PROGRAMMS` |
+| Begründung falsch? | `BEGRÜNDUNG`, `VERWORFENER BEGRÜNDUNGSTEXT` |
+
+Das hilft beim Einordnen und ist keine neue Kennzahl. Als Fehler zählt nur die Abweichung vom Soll. Was die Ansicht nicht zeigen kann, steht in [agent.md](agent.md#detailansicht).
 
 ### Fehlerarten
 

@@ -420,7 +420,7 @@ class RatingTradeoffTest(AgentTestCase):
                     self.assertEqual(run["result"]["offer"]["offer_id"], winner)
                     self.assertEqual(run["result"]["offer"]["comparison_total_cents"], comparison_value)
                     self.assertEqual(run["answer"]["source"], "code")
-                    self.assertIn(f"{rate} € Aufpreis pro 0,1 Punkte", "\n".join(agent.policy_lines(run["policy"])))
+                    self.assertIn(f"{rate} € Aufpreis pro 0,1 Punkte", "\n".join(agent.policy_lines(run)))
                     self.assertIn("Vergleichswert", "\n".join(agent.result_lines(run, "http://shop")))
 
     def test_explicit_budget_applies_without_requiring_a_delivery_time(self):
@@ -1166,7 +1166,8 @@ class CodeStateTest(unittest.TestCase):
             subprocess.run(["git", "init", "-q", directory], check=True, capture_output=True)
             commit("agent.py")
             state = agent.code_state()
-            for path in ("docs/a.md", "ergebnisse/qwen/v1/lauf.json", "scripts/auswertung.py", "tests/test_agent.py"):
+            for path in ("docs/a.md", "ergebnisse/qwen/v1/lauf.json", "scripts/auswertung.py", "tests/test_agent.py",
+                         "agent_trace.py"):
                 commit(path)
             self.assertEqual(agent.code_state(), state)
             (Path(directory) / "testsatz.json").write_text("[]", encoding="utf-8")
@@ -1298,7 +1299,7 @@ class WebChannelTest(AgentTestCase):
         for field in ("offer_id\\\":", "delivery_days_max\\\":", "search_products", "MCP"):
             self.assertNotIn(field, messages)
 
-        lines = agent.event_lines("policy", run["policy"], channel="web")
+        lines = agent.event_lines("policy", run, channel="web")
         self.assertIn("GEÖFFNETE SEITEN", lines)
         self.assertIn("Nuvora Magnet 10", agent.tool_line(run["tool_calls"][1]))
         self.assertEqual(sum("PB-005-A" in line for line in agent.offer_lines(run["tool_calls"][1])), 3)

@@ -12,6 +12,7 @@ Der Shop für das DHBW-Projekt zeigt den gemeinsamen Produktkatalog und vergleic
 | `catalog.py` | Katalog lesen, für Website und MCP-Server |
 | `mcp_server.py`, `mcp_tools.py` | MCP-Schnittstelle in zwei Varianten |
 | `agent.py`, `agent_policy.py`, `agent_llm.py`, `agent_web.py` | Einkaufsagent: Ablauf, Vorgaben, Sprachmodell, Web-Kanal |
+| `agent_trace.py` | Detailansicht: Textstellen, Herkunft der Vorgaben, Rechnung |
 | `systeminfo.py` | Hardware und Verteilung des Modells auf CPU und GPU |
 | `testsatz*.json` | Aufträge für die Messreihen |
 | `scripts/` | Messreihen, Auswertung, Kurzcheck, MCP-Testclient |
@@ -225,6 +226,8 @@ export CATALOG_SOURCE=json
 .venv/bin/python agent.py "Nuvora Slim 10, höchstens 27 Euro, in 4 Werktagen, der Preis ist am wichtigsten"
 .venv/bin/python agent.py                                  # Dialog
 .venv/bin/python agent.py --show-offers "..."              # zeigt zusätzlich, welche Angebote jedes get_offers lieferte
+.venv/bin/python agent.py --details "..."                  # zeigt zusätzlich Textstelle und Herkunft jeder Vorgabe und die Rechnung
+.venv/bin/python agent.py --replay demo/aufzeichnungen/preis.json --details       # dasselbe für einen gespeicherten Lauf
 .venv/bin/python agent.py --orders demo/auftraege.json --runs-dir laeufe/probe   # mehrere Aufträge, Protokolle in laeufe/probe
 .venv/bin/python scripts/auswertung.py laeufe/probe/*.json                      # Protokolle als Tabellen
 .venv/bin/python scripts/messreihen.py status              # Messreihen V1 bis V6, siehe Versuchsplan
@@ -246,6 +249,7 @@ Die Tests setzen ihre Datenquelle selbst und laufen deshalb unabhängig davon, o
 - Shop-Tests ([tests/test_shop.py](tests/test_shop.py)): MongoDB ist durch eine Fake-Collection ersetzt.
 - Die MCP-Tests prüfen beide Varianten über den In-Memory-Client des SDK mit dem lokalen Demokatalog. Für Sonderfälle wie „ausverkauft“ und „ohne Angebote“ verwenden sie zusätzliche Testdaten. [MCP-Tests](tests/test_mcp_server.py)
 - Agenten-Tests ([tests/test_agent.py](tests/test_agent.py)): derselbe echte Server und für den Web-Kanal die echte Website auf einem lokalen Port, aber ein simuliertes Sprachmodell.
+- [tests/test_trace.py](tests/test_trace.py): Detailansicht mit schwierigen Formulierungen, allen Aufträgen und allen Aufzeichnungen.
 - [tests/test_auswertung.py](tests/test_auswertung.py): das Auswertungsskript mit künstlichen Protokollen.
 - [tests/test_messreihen.py](tests/test_messreihen.py): Starten, Unterbrechen und Fortsetzen der Messreihen, Zeitgrenzen und Hardwarevergleich mit simuliertem Modell und simuliertem Ollama.
 - [tests/test_systeminfo.py](tests/test_systeminfo.py): Hardwareerkennung mit nachgestellten Ausgaben von macOS, Windows und einem Rechner ohne dedizierte Grafikkarte.
